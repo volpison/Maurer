@@ -2,10 +2,9 @@
 
 ## Next
 
-1. Clean wall corners and T-joints
-2. Slabs, and more than one level
-3. Autosave
-4. Warn when the file changed on disk since it was opened
+1. Slabs, and more than one level
+2. Autosave
+3. Warn when the file changed on disk since it was opened
 
 ## Later
 

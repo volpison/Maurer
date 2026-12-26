@@ -9,10 +9,7 @@ import numpy as np
 from maurer.core.model import Project, Wall
 from maurer.core.openings import in_wall
 from maurer.core.walls import length
-
-# Corners 0-3 are the footprint (counter-clockwise), 4-7 the same at the top.
-_FACES = ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
-_TRIANGLES = np.array([[f[i] for i in (0, 1, 2, 0, 2, 3)] for f in _FACES]).ravel()
+from maurer.geom.joints import outlines
 
 
 def footprint(wall: Wall) -> np.ndarray:
@@ -30,37 +27,95 @@ def span(wall: Wall, left: float, right: float) -> Wall:
     return replace(wall, start=tuple(start + step * left), end=tuple(start + step * right))
 
 
-def _box(wall: Wall, bottom: float, top: float) -> np.ndarray:
-    base = footprint(wall)
-    corners = np.vstack([np.column_stack([base, np.full(4, z)]) for z in (bottom, top)])
-    points = corners[_TRIANGLES]
-    a, b, c = points[0::3], points[1::3], points[2::3]
-    normals = np.cross(b - a, c - a)
-    normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-    return np.hstack([points, np.repeat(normals, 3, axis=0)])
+def _clip(polygon: np.ndarray, distance: np.ndarray) -> np.ndarray:
+    """The part of a polygon where distance (one value per corner) is not negative."""
+    kept = []
+    for i, point in enumerate(polygon):
+        j = (i + 1) % len(polygon)
+        if distance[i] >= 0:
+            kept.append(point)
+        if (distance[i] >= 0) != (distance[j] >= 0):
+            share = distance[i] / (distance[i] - distance[j])
+            kept.append(point + (polygon[j] - point) * share)
+    return np.array(kept).reshape(-1, 2)
 
 
-def wall_mesh(wall: Wall, elevation: float, openings=()) -> np.ndarray:
-    """Rows of x, y, z, nx, ny, nz. The wall is built as boxes around its openings.
+def _triangles(polygon: np.ndarray) -> list:
+    """Cut a counter-clockwise polygon, convex or not, into triangles (ear clipping)."""
+    def turn(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
-    The openings must fit the wall and be ordered from its start.
+    left, found = list(polygon), []
+    while len(left) >= 3:
+        for i in range(len(left)):
+            a, b, c = left[i - 1], left[i], left[(i + 1) % len(left)]
+            others = (p for p in left if p is not a and p is not b and p is not c)
+            if abs(turn(a, b, c)) < 1e-12:  # a straight or repeated corner
+                del left[i]
+                break
+            if turn(a, b, c) > 0 and not any(
+                    min(turn(a, b, p), turn(b, c, p), turn(c, a, p)) > 0 for p in others):
+                found.append((a, b, c))
+                del left[i]
+                break
+        else:
+            break
+    return found
+
+
+def _prism(polygon: np.ndarray, bottom: float, top: float) -> np.ndarray:
+    """A solid with this plan outline, as rows of x, y, z, nx, ny, nz."""
+    rows = []
+
+    def add(points, normal):
+        rows.extend([*p, *normal] for p in points)
+
+    for a, b, c in _triangles(polygon):
+        add([(*a, top), (*b, top), (*c, top)], (0, 0, 1))
+        add([(*a, bottom), (*c, bottom), (*b, bottom)], (0, 0, -1))
+    for a, b in zip(polygon, np.roll(polygon, -1, axis=0), strict=True):
+        size = np.linalg.norm(b - a)
+        if size < 1e-9:
+            continue
+        normal = ((b[1] - a[1]) / size, (a[0] - b[0]) / size, 0)
+        add([(*a, bottom), (*b, bottom), (*b, top)], normal)
+        add([(*a, bottom), (*b, top), (*a, top)], normal)
+    return np.array(rows, float).reshape(-1, 6)
+
+
+def wall_mesh(wall: Wall, elevation: float, openings=(), outline=None) -> np.ndarray:
+    """Rows of x, y, z, nx, ny, nz. The wall is built as pieces around its openings.
+
+    The openings must fit the wall and be ordered from its start. The outline is
+    the wall's plan shape after joining; without it the wall has square ends.
     """
-    pieces = []  # (left, right, bottom, top)
-    done = 0.0
+    outline = footprint(wall) if outline is None else outline
+    pieces = []  # (left, right, bottom, top); None reaches to the end of the outline
+    done = None
     for o in openings:
         left, right = o.offset - o.width / 2, o.offset + o.width / 2
         pieces += [(done, left, 0.0, wall.height), (left, right, 0.0, o.sill),
                    (left, right, o.sill + o.height, wall.height)]
         done = right
-    pieces.append((done, length(wall), 0.0, wall.height))
-    return np.vstack([
-        _box(span(wall, left, right), elevation + bottom, elevation + top)
-        for left, right, bottom, top in pieces
-        if right - left > 1e-6 and top - bottom > 1e-6
-    ] or [np.empty((0, 6))])
+    pieces.append((done, None, 0.0, wall.height))
+
+    start = np.array(wall.start, float)
+    step = (np.array(wall.end, float) - start) / length(wall)
+    meshes = []
+    for left, right, bottom, top in pieces:
+        polygon = outline
+        if left is not None:
+            polygon = _clip(polygon, (polygon - start) @ step - left)
+        if right is not None and len(polygon):
+            polygon = _clip(polygon, right - (polygon - start) @ step)
+        if len(polygon) >= 3 and top - bottom > 1e-6:
+            meshes.append(_prism(polygon, elevation + bottom, elevation + top))
+    return np.vstack(meshes or [np.empty((0, 6))])
 
 
 def project_mesh(project: Project) -> np.ndarray:
-    meshes = [wall_mesh(w, project.levels[w.level_id].elevation, in_wall(project, w.id))
+    shapes = outlines(project)
+    meshes = [wall_mesh(w, project.levels[w.level_id].elevation, in_wall(project, w.id),
+                        shapes[w.id])
               for w in project.walls.values()]
     return np.vstack(meshes).astype(np.float32) if meshes else np.empty((0, 6), np.float32)

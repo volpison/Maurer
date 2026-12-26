@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from maurer.core import openings, walls
-from maurer.geom.solids import footprint
+from maurer.geom.joints import outlines
 from maurer.ui import symbols
 
 SNAP_PIXELS = 12
@@ -106,10 +106,10 @@ class PlanView(QWidget):
         self.update()
 
     def _wall_at(self, point):
-        for wall in reversed(self.history.project.walls.values()):
-            polygon = QPolygonF([QPointF(x, y) for x, y in footprint(wall)])
+        for wall_id, outline in reversed(list(outlines(self.history.project).items())):
+            polygon = QPolygonF([QPointF(x, y) for x, y in outline])
             if polygon.containsPoint(QPointF(*point), Qt.OddEvenFill):
-                return wall.id
+                return wall_id
         return None
 
     def _opening_at(self, point):
@@ -134,11 +134,11 @@ class PlanView(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.fillRect(self.rect(), QColor("#ffffff"))
         self._paint_grid(painter)
-        for wall in self.history.project.walls.values():
-            color = QColor("#d9822b" if wall.id == self.selected else "#4a5560")
+        for wall_id, outline in outlines(self.history.project).items():
+            color = QColor("#d9822b" if wall_id == self.selected else "#4a5560")
             painter.setPen(QPen(color.darker(140), 1))
             painter.setBrush(color)
-            painter.drawPolygon(QPolygonF([self.to_screen(p) for p in footprint(wall)]))
+            painter.drawPolygon(QPolygonF([self.to_screen(p) for p in outline]))
         project = self.history.project
         for opening in project.openings.values():
             symbols.paint(painter, self.to_screen, project.walls[opening.wall_id], opening,
