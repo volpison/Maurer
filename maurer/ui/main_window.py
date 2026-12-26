@@ -234,12 +234,13 @@ class MainWindow(QMainWindow):
         return self._write(self.path) if self.path else self.save_as()
 
     def save_as(self) -> bool:
-        path, _ = QFileDialog.getSaveFileName(self, "Save project", "", FILTER)
-        if not path:
+        # The dialog adds the suffix itself, so it asks before replacing the real file.
+        dialog = QFileDialog(self, "Save project", "", FILTER)
+        dialog.setAcceptMode(QFileDialog.AcceptSave)
+        dialog.setDefaultSuffix("maurer")
+        if not dialog.exec():
             return False
-        if not path.lower().endswith(".maurer"):
-            path += ".maurer"
-        return self._write(path)
+        return self._write(dialog.selectedFiles()[0])
 
     def _write(self, path) -> bool:
         try:

@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 from maurer.core.model import Project, Wall
-from maurer.geom.camera import view_projection
+from maurer.geom.camera import framing_distance, view_projection
 from maurer.geom.solids import project_mesh, wall_mesh
 
 
@@ -26,3 +26,11 @@ class CameraTests(unittest.TestCase):
         matrix = view_projection((2, 3, 1), 0.7, 0.5, 10, 1.5)
         clip = matrix @ np.array([2, 3, 1, 1])
         np.testing.assert_allclose(clip[:2] / clip[3], [0, 0], atol=1e-9)
+
+    def test_framing_fits_a_narrow_view(self):
+        for aspect in (0.5, 1.0, 2.0):
+            distance = framing_distance(5.0, aspect)
+            matrix = view_projection((0, 0, 0), 0.0, 0.5, distance, aspect)
+            for point in np.vstack([np.eye(3), -np.eye(3)]) * 5.0:
+                clip = matrix @ np.append(point, 1)
+                self.assertTrue(np.all(np.abs(clip[:2] / clip[3]) <= 1), (aspect, point))

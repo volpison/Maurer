@@ -41,5 +41,7 @@ class PropertiesBar(QToolBar):
                 action.setVisible(name in FIELDS[kind])
             if name in FIELDS[kind]:
                 self.spins[name].blockSignals(True)
+                low, high = LIMITS[name]  # widened so a loaded size is never shown clamped
+                self.spins[name].setRange(min(low, values[name]), max(high, values[name]))
                 self.spins[name].setValue(values[name])
                 self.spins[name].blockSignals(False)

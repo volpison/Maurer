@@ -21,7 +21,7 @@ To move one, delete it and place it again.
 - Right-click a wall, door or window to select it (when you are not drawing a wall).
 - Edit its sizes in the second toolbar, or press **Delete**. Deleting a wall also deletes its doors and windows.
 - With nothing selected, the boxes set the size of the next element.
-- **Undo** takes back the last change.
+- **Undo** takes back the last change to the building. It does not reset the sizes chosen for the next element.
 
 ## Move around
 

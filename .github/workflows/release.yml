@@ -32,8 +32,15 @@ jobs:
       - name: Source file headers
         run: node scripts/check-headers.mjs
 
-      # Add the project's own tests and build here, on the platform users have.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install numpy
+
       # Never ship from code whose tests fail.
+      - name: Unit tests
+        run: python -m unittest discover -s tests
 
       - name: Create the draft release
         env:

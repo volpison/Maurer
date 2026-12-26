@@ -21,10 +21,17 @@ def snap(point: Point, project: Project, reach: float, grid: float = GRID) -> Po
 
 
 def add_wall(project: Project, start: Point, end: Point,
-             thickness: float, height: float, level_id: int = 1) -> Wall | None:
-    """Add a wall and return it; return None when it is too short to be a wall."""
+             thickness: float, height: float, level_id: int | None = None) -> Wall | None:
+    """Add a wall and return it; return None when it is too short to be a wall.
+
+    Without a level, the wall goes on the lowest one.
+    """
     if dist(start, end) < MIN_LENGTH:
         return None
+    if level_id is None:
+        level_id = min(project.levels.values(), key=lambda level: level.elevation).id
+    elif level_id not in project.levels:
+        raise ValueError("no such level")
     wall = Wall(project.next_id, level_id, start, end, thickness, height)
     project.walls[wall.id] = wall
     project.next_id += 1

@@ -8,7 +8,18 @@ A small proof-of-concept BIM tool in Python, Qt 6 and NumPy. Draw walls, doors a
 
 Python 3.10 or newer:
 
+Windows (PowerShell):
+
 ```
+pip install -r requirements.txt
+python -m maurer
+```
+
+Linux Mint or Ubuntu (first `sudo apt install python3-venv`):
+
+```
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 python -m maurer
 ```

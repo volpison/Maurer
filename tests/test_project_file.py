@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from maurer.core import openings, walls
 from maurer.core.model import Project
@@ -57,3 +58,31 @@ class ProjectFileTests(unittest.TestCase):
         data = project_file.to_dict(self.project)
         self.assertEqual(project_file.from_dict(data), self.project)
         self.assertEqual(data["min_reader_version"], 2)
+
+    def test_impossible_files_are_refused_with_a_message(self):
+        openings.add(self.project, openings.draft(self.project, 2, "door", 1.0))
+        cases = {
+            "shared ID": lambda d: d["building"]["openings"][0].update(id=2),
+            "repeated wall": lambda d: d["building"]["walls"].append(d["building"]["walls"][0]),
+            "no levels": lambda d: d["building"].update(levels=[], walls=[], openings=[]),
+            "infinite version": lambda d: d.update(min_reader_version=float("inf")),
+            "huge number": lambda d: d["building"]["walls"][0].update(height=10 ** 400),
+        }
+        for name, damage in cases.items():
+            data = project_file.to_dict(self.project)
+            damage(data)
+            with self.subTest(name), self.assertRaises(ProjectFileError):
+                project_file.from_dict(data)
+
+    def test_newer_reader_floor_is_kept(self):
+        data = project_file.to_dict(self.project) | {"schema_version": 7, "min_reader_version": 2}
+        self.assertEqual(project_file.to_dict(project_file.from_dict(data)), data)
+
+    def test_failed_save_leaves_no_partial_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "house.maurer"
+            path.write_bytes(b'{"schema_version": 1}')
+            failure = mock.patch("shutil.copy2", side_effect=OSError("disk full"))
+            with failure, self.assertRaises(ProjectFileError):
+                project_file.save(self.project, path)
+            self.assertEqual([p.name for p in Path(folder).iterdir()], ["house.maurer"])

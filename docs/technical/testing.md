@@ -1,11 +1,13 @@
 # Tests
 
 ```
-python -m unittest discover -s tests   # core, geometry, files (needs NumPy)
-python smoke_test_qt.py                # opens the real window (needs a display and OpenGL)
+python -m unittest discover -s tests
+python smoke_test_qt.py
 node scripts/check-docs.mjs
 node scripts/check-headers.mjs
 ```
+
+The unit tests cover core, geometry and files, and need NumPy. The smoke test opens the real window, so it needs a display and OpenGL.
 
 CI runs the unit tests on Windows and Linux. The smoke test is run by hand.
 

@@ -6,6 +6,7 @@ import json
 import math
 import os
 import shutil
+import uuid
 from pathlib import Path
 
 from maurer.core import openings as opening_rules
@@ -44,6 +45,12 @@ def _from_1_to_2(data: dict) -> dict:
 _MIGRATIONS = {1: _from_1_to_2}
 
 
+def _new_id(number: int, *collections) -> None:
+    """IDs are unique across all elements: selection and references rely on it."""
+    if any(number in collection for collection in collections):
+        raise ValueError("duplicate ID")
+
+
 def to_dict(project: Project) -> dict:
     levels = [{**lv.extra, "id": lv.id, "name": lv.name, "elevation": lv.elevation}
               for lv in project.levels.values()]
@@ -58,7 +65,9 @@ def to_dict(project: Project) -> dict:
         "file_type": FILE_TYPE,
         "schema_version": max(SCHEMA_VERSION, project.extra.get("schema_version", 0)),
         # 0.1 would show solid walls and could shrink one under a door it cannot see.
-        "min_reader_version": 2 if project.openings else 1,
+        # A newer Maurer may have asked for a higher floor for reasons unknown here.
+        "min_reader_version": max(2 if project.openings else 1,
+                                  project.extra.get("min_reader_version", 1)),
         "building": {**project.building_extra, "next_id": project.next_id,
                      "levels": levels, "walls": walls, "openings": openings},
     }
@@ -77,7 +86,10 @@ def from_dict(data) -> Project:
         for item in building["levels"]:
             level = Level(int(item["id"]), str(item["name"]), _number(item["elevation"]),
                           _unknown(item, _LEVEL))
+            _new_id(level.id, levels)
             levels[level.id] = level
+        if not levels:
+            raise ValueError("no levels")
         walls = {}
         for item in building["walls"]:
             start, end = (tuple(_number(v) for v in item[key]) for key in ("start", "end"))
@@ -86,6 +98,7 @@ def from_dict(data) -> Project:
             if (len(start) != 2 or len(end) != 2 or start == end or wall.level_id not in levels
                     or wall.thickness <= 0 or wall.height <= 0):
                 raise ValueError("impossible wall")
+            _new_id(wall.id, levels, walls)
             walls[wall.id] = wall
         openings = {}
         for item in building["openings"]:
@@ -95,13 +108,15 @@ def from_dict(data) -> Project:
             others = [o for o in openings.values() if o.wall_id == opening.wall_id]
             if opening_rules.problem(walls[opening.wall_id], opening, others):
                 raise ValueError("impossible opening")
+            _new_id(opening.id, levels, walls, openings)
             openings[opening.id] = opening
         next_id = max([int(building["next_id"]), *(i + 1 for i in (*levels, *walls, *openings))])
         extra = _unknown(data, _ROOT)
         if int(data["schema_version"]) > SCHEMA_VERSION:
             extra["schema_version"] = int(data["schema_version"])
+            extra["min_reader_version"] = int(data["min_reader_version"])
         return Project(levels, walls, next_id, extra, _unknown(building, _BUILDING), openings)
-    except (KeyError, TypeError, ValueError) as error:
+    except (KeyError, TypeError, ValueError, OverflowError) as error:
         raise ProjectFileError(
             "This project file is damaged. Try the .bak file next to it.") from error
 
@@ -120,24 +135,41 @@ def load(path) -> Project:
 def _schema_of(path: Path) -> int | None:
     try:
         return int(json.loads(path.read_text(encoding="utf-8"))["schema_version"])
-    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
         return None
+
+
+def _temporary(path: Path) -> Path:
+    """A name of its own for each save, so two windows never share a half-written file."""
+    return path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+
+
+def _copy_whole(source: Path, target: Path) -> None:
+    """The target appears only once it is complete."""
+    partial = _temporary(target)
+    try:
+        shutil.copy2(source, partial)
+        os.replace(partial, target)
+    finally:
+        partial.unlink(missing_ok=True)
 
 
 def save(project: Project, path) -> None:
     """Keep the previous file as .bak, then replace it in one step."""
     path = Path(path)
-    temporary = path.with_name(path.name + ".tmp")
+    temporary = _temporary(path)
     try:
         temporary.write_text(json.dumps(to_dict(project), indent=2), encoding="utf-8")
         if path.exists():
-            shutil.copy2(path, path.with_name(path.name + ".bak"))
+            _copy_whole(path, path.with_name(path.name + ".bak"))
             # Kept for good the first time an older format is written over.
             old = _schema_of(path)
             keep = path.with_name(f"{path.name}.v{old}.bak")
             if old is not None and old < SCHEMA_VERSION and not keep.exists():
-                shutil.copy2(path, keep)
+                _copy_whole(path, keep)
         os.replace(temporary, path)
     except OSError as error:
         raise ProjectFileError(
             "The project could not be saved. Try another folder with Save as.") from error
+    finally:
+        temporary.unlink(missing_ok=True)

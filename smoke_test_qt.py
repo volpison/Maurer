@@ -43,7 +43,7 @@ colours = {image.pixel(x, y) for x in range(0, image.width(), 8)
            for y in range(0, image.height(), 8)}
 assert len(colours) > 2, "3D view shows no walls"
 if len(sys.argv) > 1:
-    window.grab().save(sys.argv[1])
+    assert window.grab().save(sys.argv[1]), "screenshot could not be saved"
 window.history.mark_saved()  # close without the "unsaved" question
 window.close()
 print("smoke test passed")

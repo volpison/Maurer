@@ -24,7 +24,8 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 - Unknown fields at the top level, in `building`, in levels, walls and openings are kept and written back.
 - Saving keeps the previous file as `<name>.maurer.bak`. The first save over an older format also keeps `<name>.maurer.v1.bak`.
 - `offset` is measured from the wall start to the middle of the opening; `sill` from the foot of the wall.
-- `min_reader_version` is 2 when the file has openings, otherwise 1.
+- `min_reader_version` is 2 when the file has openings, otherwise 1. A higher value from a newer file is kept.
+- IDs are unique across levels, walls and openings, and there is at least one level.
 - A change to the format needs a new `schema_version` and a migration with a test.
 
 ## Versions

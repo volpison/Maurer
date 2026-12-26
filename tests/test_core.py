@@ -4,7 +4,7 @@ import unittest
 
 from maurer.core import walls
 from maurer.core.history import History
-from maurer.core.model import Project
+from maurer.core.model import Level, Project
 
 
 class WallTests(unittest.TestCase):
@@ -17,6 +17,10 @@ class WallTests(unittest.TestCase):
         self.assertEqual(total.count, 1)
         self.assertAlmostEqual(total.face_area, 11.2)
         self.assertAlmostEqual(total.volume, 1.68)
+
+    def test_new_wall_goes_on_an_existing_level(self):
+        project = Project({7: Level(7, "Attic", 3.0)}, next_id=8)
+        self.assertEqual(walls.add_wall(project, (0, 0), (1, 0), 0.15, 2.8).level_id, 7)
 
     def test_too_short_is_refused(self):
         self.assertIsNone(walls.add_wall(self.project, (0, 0), (0.01, 0), 0.15, 2.8))

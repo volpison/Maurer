@@ -4,6 +4,14 @@
 
 import numpy as np
 
+FIELD_OF_VIEW = np.radians(45)  # vertical
+
+
+def framing_distance(radius: float, aspect: float) -> float:
+    """How far to stand so that a sphere of this radius fits the view, with a small margin."""
+    half = np.arctan(np.tan(FIELD_OF_VIEW / 2) * min(1.0, aspect))
+    return float(radius / np.sin(half) * 1.1)
+
 
 def view_projection(target, yaw: float, pitch: float, distance: float, aspect: float) -> np.ndarray:
     """4x4 row-major matrix, angles in radians, z up. Pitch must stay below 90 degrees."""
@@ -19,7 +27,7 @@ def view_projection(target, yaw: float, pitch: float, distance: float, aspect: f
     view[:3, 3] = -view[:3, :3] @ eye
 
     near, far = distance / 100, distance * 10
-    focal = 1 / np.tan(np.radians(45) / 2)
+    focal = 1 / np.tan(FIELD_OF_VIEW / 2)
     lens = np.array([
         [focal / aspect, 0, 0, 0],
         [0, focal, 0, 0],

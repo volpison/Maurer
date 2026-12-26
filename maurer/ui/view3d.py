@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
 
-from maurer.geom.camera import view_projection
+from maurer.geom.camera import framing_distance, view_projection
 from maurer.geom.solids import project_mesh
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,8 @@ class View3D(QOpenGLWidget):
         if len(self._mesh):
             low, high = self._mesh[:, :3].min(axis=0), self._mesh[:, :3].max(axis=0)
             self.target = (low + high) / 2
-            self.distance = max(8.0, float(np.linalg.norm(high - low)) * 1.5)
+            self.distance = max(8.0, framing_distance(
+                float(np.linalg.norm(high - low)) / 2, self.width() / max(1, self.height())))
             self.update()
 
     def initializeGL(self):
