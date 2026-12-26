@@ -39,3 +39,9 @@ class OpeningTests(unittest.TestCase):
     def test_removing_a_wall_removes_its_openings(self):
         walls.remove_wall(self.project, self.wall.id)
         self.assertEqual(self.project.openings, {})
+
+    def test_a_wall_keeps_some_thickness_and_height(self):
+        project = Project()
+        wall = walls.add_wall(project, (0, 0), (4, 0), 0.15, 2.8)
+        for change in ({"thickness": 0.0}, {"height": 0.0}):
+            self.assertIsNotNone(openings.wall_change_problem(project, wall.id, **change))

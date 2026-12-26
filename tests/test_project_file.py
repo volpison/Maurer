@@ -117,3 +117,10 @@ class ProjectFileTests(unittest.TestCase):
             project_file.save(self.project, path)
             for file in Path(folder).iterdir():
                 self.assertEqual(file.stat().st_mode & 0o777, 0o600, file.name)
+
+    def test_long_file_names_can_be_saved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / ("h" * 220 + ".maurer")
+            project_file.save(self.project, path)
+            project_file.save(self.project, path)
+            self.assertEqual(project_file.load(path), self.project)

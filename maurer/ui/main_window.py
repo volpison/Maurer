@@ -126,6 +126,7 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def choose_tool(self, kind):
+        self.properties.commit()
         self.plan.tool = kind
         self.plan.selected = None
         self.plan.cancel()
@@ -184,11 +185,13 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def undo(self):
+        self.properties.commit()
         self.plan.cancel()
         self.history.undo()
         self.refresh()
 
     def redo(self):
+        self.properties.commit()
         self.plan.cancel()
         self.history.redo()
         self.refresh()

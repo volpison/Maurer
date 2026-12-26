@@ -140,7 +140,8 @@ def _schema_of(data: bytes) -> int | None:
 
 def _temporary(path: Path) -> Path:
     """A name of its own for each save, so two windows never share a half-written file."""
-    return path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    # Not built from the project name, which may already be as long as the system allows.
+    return path.with_name(f".maurer-{uuid.uuid4().hex}.tmp")
 
 
 def _create(path: Path, data: bytes, mode: int | None) -> None:

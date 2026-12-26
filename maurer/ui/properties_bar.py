@@ -48,6 +48,7 @@ class PropertiesBar(QToolBar):
             if name in FIELDS[kind]:
                 self.spins[name].blockSignals(True)
                 low, high = LIMITS[name]  # widened so a loaded size is never shown clamped
+                self.spins[name].setDecimals(2 if round(values[name], 2) == values[name] else 3)
                 self.spins[name].setRange(min(low, values[name]), max(high, values[name]))
                 self.spins[name].setValue(values[name])
                 self.spins[name].blockSignals(False)

@@ -4,6 +4,12 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Fixed
+
+- A size still being typed is no longer lost when you change tools, undo or redo.
+- A wall can no longer be given no thickness or height, which made the saved project fail to open.
+- Projects with very long file names can be saved.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
