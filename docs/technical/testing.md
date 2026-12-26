@@ -1,6 +1,7 @@
 # Tests
 
 ```
+pip install -r requirements.txt
 python -m unittest discover -s tests
 python smoke_test_qt.py
 node scripts/check-docs.mjs

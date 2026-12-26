@@ -59,6 +59,12 @@ with tempfile.TemporaryDirectory() as folder:
     QTest.keyClick(spin, Qt.Key_S, Qt.ControlModifier)
     QTest.qWait(100)
     assert project_file.load(window.path).openings[selected].width == 1.3, "typed size not saved"
+# A size still being typed survives a change of tool.
+spin.setFocus()
+spin.selectAll()
+QTest.keyClicks(spin, "1.10")
+window.choose_tool("wall")
+assert window.history.project.openings[selected].width == 1.1, "typed size lost on tool change"
 window.history.mark_saved()  # close without the "unsaved" question
 window.close()
 print("smoke test passed")

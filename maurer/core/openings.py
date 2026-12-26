@@ -73,8 +73,10 @@ def change(project: Project, opening_id: int, **changes) -> None:
 
 
 def wall_change_problem(project: Project, wall_id: int, **changes) -> str | None:
-    """Would the doors and windows still fit after the wall changes?"""
+    """Is the changed wall possible, and would its doors and windows still fit?"""
     changed = replace(project.walls[wall_id], **changes)
+    if min(changed.thickness, changed.height) <= 0:
+        return "That size is not possible."
     openings = in_wall(project, wall_id)
     if any(problem(changed, o, openings) for o in openings):
         return "A door or window would no longer fit. Change or delete it first."
