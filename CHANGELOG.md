@@ -1,13 +1,34 @@
 # Changelog
 
-What changed for users, newest first. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/). Write for the people who use the program, not for developers.
+The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
-### Added
-- Nothing yet.
+## [0.2.0] - 2026-12-26
 
-<!--
-When releasing: rename "Unreleased" to "[x.y.z] - YYYY-MM-DD", add a fresh Unreleased above it.
-Sections: Added, Changed, Fixed, Removed. Delete the empty ones.
--->
+### Added
+
+- Place doors and windows on walls, with a preview that turns red where they do not fit.
+- Select a door or window to change its size or delete it.
+- Door and window counts; face area and volume now leave out the openings.
+- Projects from 0.1 open as before. The first save over one keeps a copy ending in `.v1.bak`.
+
+### Changed
+
+- The sizes are in their own toolbar, and **Delete wall** is now **Delete**.
+
+## [0.1.0] - 2026-12-26
+
+### Added
+
+- Draw straight walls on a 2D plan with snapping to wall ends and a 25 cm grid.
+- A 3D view that updates as you draw.
+- Select, resize and delete walls; undo and redo.
+- Wall totals: count, length, face area and volume.
+- Save and open `.maurer` projects, keeping the previous save as `.bak`.
+
+### Known limitations
+
+- Wall corners are not joined, so they show small notches.
+- Totals are measured along wall centre lines.
+- There is no autosave yet.

@@ -1,12 +1,33 @@
 # Getting started
 
-> A skeleton. Replace this page with the project's own first steps, written for someone who is not a developer.
+## Draw walls
 
-A good first page answers four questions, in this order:
+1. Click on the plan (left) to start a wall.
+2. Click again to end it. The next wall starts from there.
+3. Right-click or press Esc to stop drawing.
 
-1. **What is this for?** One sentence.
-2. **How do I start?** The shortest path from nothing to the first useful result, step by step, with the exact words of the buttons and menus.
-3. **Where is my work kept, and how is it protected?** Where files go, when they are saved, how to get something back.
-4. **What if something goes wrong?** The messages a person might see, and what to do.
+Points snap to the ends of other walls, or to a 25 cm grid.
 
-Write tasks ("How do I export a PDF?"), not internals. Keep menu names exactly as they are in the program. Add one page per area of the program under `docs/user-guide/` and list it in [the index](../index.md).
+## Add doors and windows
+
+1. Choose **Door** or **Window** (keys 2 and 3; **Wall** is 1).
+2. Point at a wall. The preview is red where it does not fit.
+3. Click to place it.
+
+To move one, delete it and place it again.
+
+## Change or delete
+
+- Right-click a wall, door or window to select it (when you are not drawing a wall).
+- Edit its sizes in the second toolbar, or press **Delete**. Deleting a wall also deletes its doors and windows.
+- With nothing selected, the boxes set the size of the next element.
+- **Undo** takes back the last change.
+
+## Move around
+
+- Plan: drag with the middle button to move, use the wheel to zoom.
+- 3D: drag with the left button to turn, use the wheel to zoom, press **F** to frame the building.
+
+## Save your work
+
+Use **File → Save**. Maurer does not save by itself yet. The previous save is kept next to your project with `.bak` added to its name; to go back to it, copy it and remove `.bak` from the copy's name.
