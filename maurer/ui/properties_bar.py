@@ -33,6 +33,12 @@ class PropertiesBar(QToolBar):
             self._actions[name] = (label, self.addWidget(spin))
             self.spins[name] = spin
 
+    def commit(self):
+        """Apply a size that is still being typed, as pressing Enter would."""
+        for spin in self.spins.values():
+            if spin.hasFocus():
+                spin.interpretText()
+
     def show_element(self, title: str, kind: str, values: dict):
         """Show the fields of one kind of element without reporting a change."""
         self.title.setText(f" {title}")

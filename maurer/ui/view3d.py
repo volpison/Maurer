@@ -116,5 +116,5 @@ class View3D(QOpenGLWidget):
         self.update()
 
     def wheelEvent(self, event):
-        self.distance = min(500.0, max(2.0, self.distance * 0.999 ** event.angleDelta().y()))
+        self.distance = min(100_000.0, max(2.0, self.distance * 0.999 ** event.angleDelta().y()))
         self.update()

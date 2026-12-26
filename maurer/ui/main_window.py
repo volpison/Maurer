@@ -195,6 +195,7 @@ class MainWindow(QMainWindow):
 
     def _may_discard(self) -> bool:
         """True when it is fine to throw the current project away."""
+        self.properties.commit()
         if not self.history.unsaved:
             return True
         answer = QMessageBox.question(
@@ -231,9 +232,11 @@ class MainWindow(QMainWindow):
         self._replace(project, path)
 
     def save(self) -> bool:
+        self.properties.commit()
         return self._write(self.path) if self.path else self.save_as()
 
     def save_as(self) -> bool:
+        self.properties.commit()
         # The dialog adds the suffix itself, so it asks before replacing the real file.
         dialog = QFileDialog(self, "Save project", "", FILTER)
         dialog.setAcceptMode(QFileDialog.AcceptSave)

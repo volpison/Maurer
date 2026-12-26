@@ -8,6 +8,6 @@
 | `maurer/ui/` | Qt windows and views | All of the above |
 
 - Elements refer to each other by ID (`Wall.level_id`), which maps directly to Rust.
-- `Level` and `Wall` are immutable. A change makes a new object, so undo only copies dictionaries.
+- `Level`, `Wall` and `Opening` are frozen. A change makes a new object, so undo only copies dictionaries. This is shallow: undo snapshots share the elements, so never change an `extra` dictionary, or anything inside it, in place.
 - Geometry is derived from the data and never saved.
 - The 3D view uses OpenGL 2.1 so that modest graphics chips can run it.

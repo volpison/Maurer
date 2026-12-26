@@ -5,7 +5,6 @@
 import json
 import math
 import os
-import shutil
 import uuid
 from pathlib import Path
 
@@ -132,10 +131,10 @@ def load(path) -> Project:
     return from_dict(data)
 
 
-def _schema_of(path: Path) -> int | None:
+def _schema_of(data: bytes) -> int | None:
     try:
-        return int(json.loads(path.read_text(encoding="utf-8"))["schema_version"])
-    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
+        return int(json.loads(data.decode("utf-8"))["schema_version"])
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
         return None
 
 
@@ -144,32 +143,59 @@ def _temporary(path: Path) -> Path:
     return path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
 
 
-def _copy_whole(source: Path, target: Path) -> None:
-    """The target appears only once it is complete."""
+def _create(path: Path, data: bytes, mode: int | None) -> None:
+    """Write a new file. With a mode, it is never more open than that, not even briefly."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    handle = os.open(path, flags, 0o666 if mode is None else 0o600)
+    with os.fdopen(handle, "wb") as file:
+        file.write(data)
+    if mode is not None:
+        os.chmod(path, mode)
+
+
+def _publish(data: bytes, target: Path, mode: int | None) -> None:
+    """The target changes only once the new content is complete."""
     partial = _temporary(target)
     try:
-        shutil.copy2(source, partial)
+        _create(partial, data, mode)
         os.replace(partial, target)
     finally:
         partial.unlink(missing_ok=True)
 
 
+def _replace_keeping_backups(path: Path, data: bytes) -> None:
+    # Read once: what is checked is exactly what gets backed up, whoever else is saving.
+    previous = path.read_bytes()
+    mode = path.stat().st_mode & 0o777
+    old = _schema_of(previous)
+    if old is not None and old < SCHEMA_VERSION:
+        # Kept for good the first time an older format is written over.
+        keep = path.with_name(f"{path.name}.v{old}.bak")
+        if not keep.exists():
+            _publish(previous, keep, mode)
+    backup = path.with_name(path.name + ".bak")
+    older = backup.read_bytes() if backup.exists() else None
+    _publish(previous, backup, mode)
+    try:
+        _publish(data, path, mode)
+    except OSError:
+        # Nothing was saved, so the last good backup goes back.
+        if older is None:
+            backup.unlink()
+        else:
+            _publish(older, backup, mode)
+        raise
+
+
 def save(project: Project, path) -> None:
     """Keep the previous file as .bak, then replace it in one step."""
     path = Path(path)
-    temporary = _temporary(path)
+    data = json.dumps(to_dict(project), indent=2).encode("utf-8")
     try:
-        temporary.write_text(json.dumps(to_dict(project), indent=2), encoding="utf-8")
         if path.exists():
-            _copy_whole(path, path.with_name(path.name + ".bak"))
-            # Kept for good the first time an older format is written over.
-            old = _schema_of(path)
-            keep = path.with_name(f"{path.name}.v{old}.bak")
-            if old is not None and old < SCHEMA_VERSION and not keep.exists():
-                _copy_whole(path, keep)
-        os.replace(temporary, path)
+            _replace_keeping_backups(path, data)
+        else:
+            _publish(data, path, None)
     except OSError as error:
         raise ProjectFileError(
             "The project could not be saved. Try another folder with Save as.") from error
-    finally:
-        temporary.unlink(missing_ok=True)

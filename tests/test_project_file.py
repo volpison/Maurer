@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Nick Volpison (aka Nelson Volpiano Neto) and contributors
 # SPDX-License-Identifier: MIT
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -82,7 +83,37 @@ class ProjectFileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "house.maurer"
             path.write_bytes(b'{"schema_version": 1}')
-            failure = mock.patch("shutil.copy2", side_effect=OSError("disk full"))
+            failure = mock.patch("os.replace", side_effect=OSError("disk full"))
             with failure, self.assertRaises(ProjectFileError):
                 project_file.save(self.project, path)
             self.assertEqual([p.name for p in Path(folder).iterdir()], ["house.maurer"])
+
+    def test_failed_save_keeps_the_last_good_backup(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "house.maurer"
+            backup = path.with_name("house.maurer.bak")
+            project_file.save(self.project, path)
+            walls.add_wall(self.project, (4, 0), (4, 3), 0.15, 2.8)
+            project_file.save(self.project, path)
+            before = (path.read_bytes(), backup.read_bytes())
+            real = os.replace
+
+            def locked(source, target):
+                if Path(target) == path:
+                    raise OSError("locked")
+                real(source, target)
+
+            with mock.patch("os.replace", locked), self.assertRaises(ProjectFileError):
+                project_file.save(self.project, path)
+            self.assertEqual((path.read_bytes(), backup.read_bytes()), before)
+            self.assertEqual(len(list(Path(folder).iterdir())), 2)
+
+    @unittest.skipIf(os.name == "nt", "Windows has no permission bits")
+    def test_private_files_stay_private(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "house.maurer"
+            project_file.save(self.project, path)
+            path.chmod(0o600)
+            project_file.save(self.project, path)
+            for file in Path(folder).iterdir():
+                self.assertEqual(file.stat().st_mode & 0o777, 0o600, file.name)

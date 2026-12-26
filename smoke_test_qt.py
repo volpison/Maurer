@@ -6,11 +6,14 @@
 """
 
 import sys
+import tempfile
+from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from maurer.storage import project_file
 from maurer.ui.main_window import MainWindow
 
 app = QApplication(sys.argv[:1])
@@ -44,6 +47,18 @@ colours = {image.pixel(x, y) for x in range(0, image.width(), 8)
 assert len(colours) > 2, "3D view shows no walls"
 if len(sys.argv) > 1:
     assert window.grab().save(sys.argv[1]), "screenshot could not be saved"
+# A size still being typed is part of what Ctrl+S saves.
+with tempfile.TemporaryDirectory() as folder:
+    window.path = str(Path(folder) / "typed.maurer")
+    spin = window.properties.spins["width"]
+    window.activateWindow()
+    spin.setFocus()
+    QTest.qWait(100)
+    spin.selectAll()
+    QTest.keyClicks(spin, "1.30")
+    QTest.keyClick(spin, Qt.Key_S, Qt.ControlModifier)
+    QTest.qWait(100)
+    assert project_file.load(window.path).openings[selected].width == 1.3, "typed size not saved"
 window.history.mark_saved()  # close without the "unsaved" question
 window.close()
 print("smoke test passed")
