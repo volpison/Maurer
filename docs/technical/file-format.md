@@ -1,26 +1,36 @@
 # File format
 
-> A skeleton for projects that save their own files. Delete this page (and its entry in [the index](../index.md)) if the project does not.
+A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 
-The saved data is a promise to users. The rules are in [the conventions](../../CONVENTIONS.md#3-data-and-compatibility); this page records the facts.
+```json
+{
+  "file_type": "maurer-project",
+  "schema_version": 2,
+  "min_reader_version": 2,
+  "building": {
+    "next_id": 4,
+    "levels": [{ "id": 1, "name": "Ground floor", "elevation": 0.0 }],
+    "walls": [{ "id": 2, "level_id": 1, "start": [0, 0], "end": [4, 0],
+                "thickness": 0.15, "height": 2.8 }],
+    "openings": [{ "id": 3, "wall_id": 2, "kind": "door", "offset": 1.0,
+                   "width": 0.9, "height": 2.1, "sill": 0.0 }]
+  }
+}
+```
 
-## What a file looks like
+## Rules
 
-Describe the file: its extension, its encoding, and a small example. Name every top-level field and say what it holds.
+- A file of another `file_type`, or with a higher `min_reader_version` than the program supports, is refused.
+- Unknown fields at the top level, in `building`, in levels, walls and openings are kept and written back.
+- Saving keeps the previous file as `<name>.maurer.bak`. The first save over an older format also keeps `<name>.maurer.v1.bak`.
+- `offset` is measured from the wall start to the middle of the opening; `sill` from the foot of the wall.
+- `min_reader_version` is 2 when the file has openings, otherwise 1. A higher value from a newer file is kept.
+- IDs are unique across levels, walls and openings, and there is at least one level.
+- A change to the format needs a new `schema_version` and a migration with a test.
 
-## Compatibility rules
+## Versions
 
-- Every file has `schema_version` (a whole number) and `file_type` (a fixed text that says what the file is).
-- `min_reader_version` is the lowest version of the program that can open the file safely.
-- A file of another `file_type` is refused with a plain message.
-- A file that needs a newer version than the one running is refused with a plain message, unless its `min_reader_version` allows this version to read it; then unknown fields are kept and written back unchanged.
-- Unknown fields are never dropped.
-- A new kind of document keeps all its data under one key named after it.
-
-## Version history
-
-| Version | What changed |
+| Version | Change |
 |---|---|
-| 1 | The first format |
-
-Add a row for every change, in the same pull request as its migration and its test.
+| 1 | First format: levels and straight walls |
+| 2 | Added `openings` (doors and windows). Files with openings need version 2: 0.1 could shrink a wall under them |

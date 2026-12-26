@@ -1,0 +1,201 @@
+# SPDX-FileCopyrightText: 2026 Nick Volpison (aka Nelson Volpiano Neto) and contributors
+# SPDX-License-Identifier: MIT
+"""The .maurer file format. See docs/technical/file-format.md."""
+
+import json
+import math
+import os
+import uuid
+from pathlib import Path
+
+from maurer.core import openings as opening_rules
+from maurer.core.model import Level, Opening, Project, Wall
+
+FILE_TYPE = "maurer-project"
+SCHEMA_VERSION = 2
+
+_ROOT = {"file_type", "schema_version", "min_reader_version", "building"}
+_BUILDING = {"next_id", "levels", "walls", "openings"}
+_LEVEL = {"id", "name", "elevation"}
+_WALL = {"id", "level_id", "start", "end", "thickness", "height"}
+_OPENING = {"id", "wall_id", "kind", "offset", "width", "height", "sill"}
+
+
+class ProjectFileError(Exception):
+    """A message meant for the user."""
+
+
+def _unknown(data: dict, known: set) -> dict:
+    return {key: value for key, value in data.items() if key not in known}
+
+
+def _number(value) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("not a finite number")
+    return number
+
+
+def _from_1_to_2(data: dict) -> dict:
+    """Version 2 added doors and windows."""
+    return {**data, "schema_version": 2, "building": {"openings": [], **data["building"]}}
+
+
+_MIGRATIONS = {1: _from_1_to_2}
+
+
+def _new_id(number: int, *collections) -> None:
+    """IDs are unique across all elements: selection and references rely on it."""
+    if any(number in collection for collection in collections):
+        raise ValueError("duplicate ID")
+
+
+def to_dict(project: Project) -> dict:
+    levels = [{**lv.extra, "id": lv.id, "name": lv.name, "elevation": lv.elevation}
+              for lv in project.levels.values()]
+    walls = [{**w.extra, "id": w.id, "level_id": w.level_id, "start": list(w.start),
+              "end": list(w.end), "thickness": w.thickness, "height": w.height}
+             for w in project.walls.values()]
+    openings = [{**o.extra, "id": o.id, "wall_id": o.wall_id, "kind": o.kind, "offset": o.offset,
+                 "width": o.width, "height": o.height, "sill": o.sill}
+                for o in project.openings.values()]
+    return {
+        **project.extra,
+        "file_type": FILE_TYPE,
+        "schema_version": max(SCHEMA_VERSION, project.extra.get("schema_version", 0)),
+        # 0.1 would show solid walls and could shrink one under a door it cannot see.
+        # A newer Maurer may have asked for a higher floor for reasons unknown here.
+        "min_reader_version": max(2 if project.openings else 1,
+                                  project.extra.get("min_reader_version", 1)),
+        "building": {**project.building_extra, "next_id": project.next_id,
+                     "levels": levels, "walls": walls, "openings": openings},
+    }
+
+
+def from_dict(data) -> Project:
+    if not isinstance(data, dict) or data.get("file_type") != FILE_TYPE:
+        raise ProjectFileError("This is not a Maurer project. Choose a .maurer file.")
+    try:
+        if int(data["min_reader_version"]) > SCHEMA_VERSION:
+            raise ProjectFileError("This project needs a newer Maurer. Update Maurer and try again.")
+        while int(data["schema_version"]) in _MIGRATIONS:
+            data = _MIGRATIONS[int(data["schema_version"])](data)
+        building = data["building"]
+        levels = {}
+        for item in building["levels"]:
+            level = Level(int(item["id"]), str(item["name"]), _number(item["elevation"]),
+                          _unknown(item, _LEVEL))
+            _new_id(level.id, levels)
+            levels[level.id] = level
+        if not levels:
+            raise ValueError("no levels")
+        walls = {}
+        for item in building["walls"]:
+            start, end = (tuple(_number(v) for v in item[key]) for key in ("start", "end"))
+            wall = Wall(int(item["id"]), int(item["level_id"]), start, end,
+                        _number(item["thickness"]), _number(item["height"]), _unknown(item, _WALL))
+            if (len(start) != 2 or len(end) != 2 or start == end or wall.level_id not in levels
+                    or wall.thickness <= 0 or wall.height <= 0):
+                raise ValueError("impossible wall")
+            _new_id(wall.id, levels, walls)
+            walls[wall.id] = wall
+        openings = {}
+        for item in building["openings"]:
+            opening = Opening(int(item["id"]), int(item["wall_id"]), str(item["kind"]),
+                              *(_number(item[k]) for k in ("offset", "width", "height", "sill")),
+                              _unknown(item, _OPENING))
+            others = [o for o in openings.values() if o.wall_id == opening.wall_id]
+            if opening_rules.problem(walls[opening.wall_id], opening, others):
+                raise ValueError("impossible opening")
+            _new_id(opening.id, levels, walls, openings)
+            openings[opening.id] = opening
+        next_id = max([int(building["next_id"]), *(i + 1 for i in (*levels, *walls, *openings))])
+        extra = _unknown(data, _ROOT)
+        if int(data["schema_version"]) > SCHEMA_VERSION:
+            extra["schema_version"] = int(data["schema_version"])
+            extra["min_reader_version"] = int(data["min_reader_version"])
+        return Project(levels, walls, next_id, extra, _unknown(building, _BUILDING), openings)
+    except (KeyError, TypeError, ValueError, OverflowError) as error:
+        raise ProjectFileError(
+            "This project file is damaged. Try the .bak file next to it.") from error
+
+
+def load(path) -> Project:
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ProjectFileError("The file could not be read. Check that it still exists.") from error
+    except (ValueError, RecursionError) as error:
+        raise ProjectFileError(
+            "This project file is damaged. Try the .bak file next to it.") from error
+    return from_dict(data)
+
+
+def _schema_of(data: bytes) -> int | None:
+    try:
+        return int(json.loads(data.decode("utf-8"))["schema_version"])
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
+        return None
+
+
+def _temporary(path: Path) -> Path:
+    """A name of its own for each save, so two windows never share a half-written file."""
+    return path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+
+
+def _create(path: Path, data: bytes, mode: int | None) -> None:
+    """Write a new file. With a mode, it is never more open than that, not even briefly."""
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    handle = os.open(path, flags, 0o666 if mode is None else 0o600)
+    with os.fdopen(handle, "wb") as file:
+        file.write(data)
+    if mode is not None:
+        os.chmod(path, mode)
+
+
+def _publish(data: bytes, target: Path, mode: int | None) -> None:
+    """The target changes only once the new content is complete."""
+    partial = _temporary(target)
+    try:
+        _create(partial, data, mode)
+        os.replace(partial, target)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def _replace_keeping_backups(path: Path, data: bytes) -> None:
+    # Read once: what is checked is exactly what gets backed up, whoever else is saving.
+    previous = path.read_bytes()
+    mode = path.stat().st_mode & 0o777
+    old = _schema_of(previous)
+    if old is not None and old < SCHEMA_VERSION:
+        # Kept for good the first time an older format is written over.
+        keep = path.with_name(f"{path.name}.v{old}.bak")
+        if not keep.exists():
+            _publish(previous, keep, mode)
+    backup = path.with_name(path.name + ".bak")
+    older = backup.read_bytes() if backup.exists() else None
+    _publish(previous, backup, mode)
+    try:
+        _publish(data, path, mode)
+    except OSError:
+        # Nothing was saved, so the last good backup goes back.
+        if older is None:
+            backup.unlink()
+        else:
+            _publish(older, backup, mode)
+        raise
+
+
+def save(project: Project, path) -> None:
+    """Keep the previous file as .bak, then replace it in one step."""
+    path = Path(path)
+    data = json.dumps(to_dict(project), indent=2).encode("utf-8")
+    try:
+        if path.exists():
+            _replace_keeping_backups(path, data)
+        else:
+            _publish(data, path, None)
+    except OSError as error:
+        raise ProjectFileError(
+            "The project could not be saved. Try another folder with Save as.") from error

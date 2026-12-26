@@ -26,10 +26,19 @@ jobs:
       - name: Source file headers
         run: node scripts/check-headers.mjs
 
-  # Add the project's tests here. Test on the platform users really have:
-  #
-  # test:
-  #   runs-on: windows-latest   # or ubuntu-latest / macos-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - ... install, test, build
+  test:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install numpy
+
+      - name: Unit tests
+        run: python -m unittest discover -s tests

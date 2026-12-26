@@ -1,0 +1,186 @@
+# SPDX-FileCopyrightText: 2026 Nick Volpison (aka Nelson Volpiano Neto) and contributors
+# SPDX-License-Identifier: MIT
+"""The 2D plan: draw walls, place doors and windows, select, pan and zoom."""
+
+from math import ceil, dist, floor
+
+from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtWidgets import QWidget
+
+from maurer.core import openings, walls
+from maurer.geom.solids import footprint
+from maurer.ui import symbols
+
+SNAP_PIXELS = 12
+
+
+class PlanView(QWidget):
+    wall_drawn = Signal(object, object)  # start, end
+    picked = Signal(object)  # element ID or None
+    opening_placed = Signal(object)  # draft Opening
+
+    def __init__(self, history):
+        super().__init__()
+        self.history = history
+        self.selected = None
+        self.tool = "wall"  # or "door", "window"
+        self.sizes = {kind: dict(size) for kind, size in openings.DEFAULTS.items()}
+        self._pointer = None
+        self.scale = 50.0  # pixels per metre
+        self.origin = None  # screen position of plan (0, 0)
+        self.start = None  # first point of the wall being drawn
+        self.hover = None
+        self._pan_from = None
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setMinimumSize(300, 300)
+        self.setCursor(Qt.CrossCursor)
+
+    # Screen y grows downwards, plan y grows upwards.
+    def to_screen(self, point) -> QPointF:
+        return QPointF(self.origin.x() + point[0] * self.scale,
+                       self.origin.y() - point[1] * self.scale)
+
+    def to_plan(self, position: QPointF):
+        return ((position.x() - self.origin.x()) / self.scale,
+                (self.origin.y() - position.y()) / self.scale)
+
+    def _snapped(self, position):
+        return walls.snap(self.to_plan(position), self.history.project, SNAP_PIXELS / self.scale)
+
+    def cancel(self):
+        self.start = None
+        self.update()
+
+    def resizeEvent(self, _event):
+        if self.origin is None:
+            self.origin = QPointF(self.width() * 0.2, self.height() * 0.8)
+
+    def mousePressEvent(self, event):
+        position = event.position()
+        if event.button() == Qt.MiddleButton:
+            self._pan_from = position
+        elif event.button() == Qt.RightButton:
+            if self.start is not None:
+                self.cancel()
+            else:
+                point = self.to_plan(position)
+                found = self._opening_at(point)
+                self.picked.emit(found if found is not None else self._wall_at(point))
+        elif event.button() == Qt.LeftButton and self.tool != "wall":
+            draft = self._draft(self.to_plan(position))
+            if draft is not None:
+                self.opening_placed.emit(draft)
+            self.update()
+        elif event.button() == Qt.LeftButton:
+            point = self._snapped(position)
+            if self.start is None:
+                self.start = point
+            elif dist(self.start, point) >= walls.MIN_LENGTH:
+                start, self.start = self.start, point  # keep drawing from here
+                self.wall_drawn.emit(start, point)
+            self.update()
+
+    def mouseMoveEvent(self, event):
+        if self._pan_from is not None:
+            self.origin += event.position() - self._pan_from
+            self._pan_from = event.position()
+        self.hover = self._snapped(event.position())
+        self._pointer = self.to_plan(event.position())
+        self.update()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MiddleButton:
+            self._pan_from = None
+
+    def leaveEvent(self, _event):
+        self.hover = self._pointer = None
+        self.update()
+
+    def wheelEvent(self, event):
+        anchor = event.position()
+        before = self.to_plan(anchor)
+        self.scale = min(400.0, max(5.0, self.scale * 1.0015 ** event.angleDelta().y()))
+        self.origin += anchor - self.to_screen(before)
+        self.update()
+
+    def _wall_at(self, point):
+        for wall in reversed(self.history.project.walls.values()):
+            polygon = QPolygonF([QPointF(x, y) for x, y in footprint(wall)])
+            if polygon.containsPoint(QPointF(*point), Qt.OddEvenFill):
+                return wall.id
+        return None
+
+    def _opening_at(self, point):
+        project = self.history.project
+        for opening in project.openings.values():
+            wall = project.walls[opening.wall_id]
+            if symbols.covers(wall, opening, point):
+                return opening.id
+        return None
+
+    def _draft(self, point):
+        """The door or window that a click here would place, or None away from walls."""
+        wall_id = self._wall_at(point)
+        if wall_id is None:
+            return None
+        size = self.sizes[self.tool]
+        offset = openings.offset_at(self.history.project.walls[wall_id], point, size["width"])
+        return openings.draft(self.history.project, wall_id, self.tool, offset, **size)
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.fillRect(self.rect(), QColor("#ffffff"))
+        self._paint_grid(painter)
+        for wall in self.history.project.walls.values():
+            color = QColor("#d9822b" if wall.id == self.selected else "#4a5560")
+            painter.setPen(QPen(color.darker(140), 1))
+            painter.setBrush(color)
+            painter.drawPolygon(QPolygonF([self.to_screen(p) for p in footprint(wall)]))
+        project = self.history.project
+        for opening in project.openings.values():
+            symbols.paint(painter, self.to_screen, project.walls[opening.wall_id], opening,
+                          "#d9822b" if opening.id == self.selected else "#4a5560")
+        self._paint_preview(painter)
+        if not self.history.project.walls and self.start is None:
+            painter.setPen(QColor("#667"))
+            painter.drawText(self.rect(), Qt.AlignCenter,
+                             "Click to start a wall, click again to end it.\n"
+                             "Right-click or Esc stops drawing.")
+
+    def _paint_grid(self, painter):
+        step = 1.0 if self.scale >= 12 else 5.0
+        left, top = self.to_plan(QPointF(0, 0))
+        right, bottom = self.to_plan(QPointF(self.width(), self.height()))
+        painter.setPen(QPen(QColor("#e3e6ea"), 1))
+        for i in range(ceil(left / step), floor(right / step) + 1):
+            x = self.to_screen((i * step, 0)).x()
+            painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
+        for i in range(ceil(bottom / step), floor(top / step) + 1):
+            y = self.to_screen((0, i * step)).y()
+            painter.drawLine(QPointF(0, y), QPointF(self.width(), y))
+
+    def _paint_preview(self, painter):
+        if self.hover is None:
+            return
+        if self.tool != "wall":
+            self._paint_opening_preview(painter)
+            return
+        painter.setPen(QPen(QColor("#2b7bd9"), 2, Qt.DashLine))
+        painter.setBrush(Qt.NoBrush)
+        end = self.to_screen(self.hover)
+        painter.drawEllipse(end, 4, 4)
+        if self.start is not None:
+            painter.drawLine(self.to_screen(self.start), end)
+            painter.drawText(end + QPointF(10, -10), f"{dist(self.start, self.hover):.2f} m")
+
+    def _paint_opening_preview(self, painter):
+        draft = None if self._pointer is None else self._draft(self._pointer)
+        if draft is None:
+            return
+        project = self.history.project
+        wall = project.walls[draft.wall_id]
+        fits = openings.problem(wall, draft, openings.in_wall(project, wall.id)) is None
+        symbols.paint(painter, self.to_screen, wall, draft, "#2b7bd9" if fits else "#c0392b")
