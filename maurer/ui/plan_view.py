@@ -62,7 +62,12 @@ class PlanView(QWidget):
         project = self.history.project
         under = levels.below(project, self.level)
         shown = {self.level} | ({under.id} if under else set())
-        return walls.snap(self.to_plan(position), project, SNAP_PIXELS / self.scale, levels=shown)
+        corners = []
+        if self.tool == "slab":  # the faces of walls too, so floors can reach the outside
+            corners = [(float(x), float(y)) for wall_id, outline in self._outlines().items()
+                       if project.walls[wall_id].level_id in shown for x, y in outline]
+        return walls.snap(self.to_plan(position), project, SNAP_PIXELS / self.scale,
+                          levels=shown, corners=corners)
 
     def _walls_here(self):
         return [w for w in self.history.project.walls.values() if w.level_id == self.level]

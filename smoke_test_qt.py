@@ -92,6 +92,10 @@ assert (len(project.levels), len(project.slabs)) == (3, 2), "levels or slabs mis
 assert window.plan.selected in project.slabs, "slab not selected"
 window.upper_hidden.setChecked(True)
 window.choose_level(1)
+# A click just outside a corner takes the outer face of the walls.
+click((-0.1, -0.1))
+assert window.plan.start == (-0.075, -0.075), f"outer corner not snapped: {window.plan.start}"
+window.plan.cancel()
 assert window.view.top == 0.0, "upper levels not hidden"
 window.upper_hidden.setChecked(False)
 window.view.frame_all()

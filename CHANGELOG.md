@@ -4,6 +4,10 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Changed
+
+- Slab corners also snap to the faces of walls, so a floor or roof can sit flush with the outside.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

@@ -68,3 +68,8 @@ class LevelTests(unittest.TestCase):
             self.assertEqual(path.with_name("room.maurer.v2.bak").read_bytes(),
                              sample.read_bytes())
             self.assertNotIn(".tmp", " ".join(os.listdir(folder)))
+
+    def test_the_nearest_of_wall_ends_and_extra_corners_wins(self):
+        corners = [(-0.075, -0.075)]
+        self.assertEqual(walls.snap((-0.1, -0.1), self.project, 0.3, corners=corners), corners[0])
+        self.assertEqual(walls.snap((-0.01, 0.0), self.project, 0.3, corners=corners), (0, 0))
