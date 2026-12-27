@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -17,7 +18,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from maurer.storage import recovery
 from maurer.storage.project_file import ProjectFileError
-from maurer.ui import autosave
+from maurer.ui import autosave, main_window
 from maurer.ui.main_window import MainWindow
 
 app = QApplication(sys.argv[:1])
@@ -51,7 +52,11 @@ with tempfile.TemporaryDirectory() as folder:
     living = MainWindow(folder)
     living.draw_wall((0, 0), (1, 0))
     assert living.autosave._timer.isActive(), "a change did not schedule a copy"
-    living.autosave.flush()
+    living.autosave._timer.start(50)  # let the timer itself write it, only sooner
+    deadline = time.monotonic() + 5
+    while living.autosave.path is None and time.monotonic() < deadline:
+        app.processEvents()
+    assert living.autosave.path and living.autosave.path.exists(), "the timer wrote nothing"
     die_with_work(folder)
     living.draw_wall((2, 0), (3, 0))  # the running window's copy is now the newest
     living.autosave.flush()
@@ -82,6 +87,31 @@ with tempfile.TemporaryDirectory() as folder:
     os.utime(copy, (1, 1))
     window, asked = restore(folder)
     assert asked == [True] and window.path is None, "Save would aim at the newer file"
+
+with tempfile.TemporaryDirectory() as folder:
+    # The file is saved again while the question is open; one that cannot be checked counts too.
+    die_with_work(folder)
+    copy = next(Path(folder).glob("*.recovery"))
+    target = Path(folder) / "house.maurer"
+    target.write_text("old", encoding="utf-8")
+    os.utime(target, (1, 1))
+    data = json.loads(copy.read_text(encoding="utf-8"))
+    data["original"] = str(target)
+    copy.write_text(json.dumps(data), encoding="utf-8")
+    window = MainWindow(folder)
+
+    def save_elsewhere(original, newer):
+        assert not newer
+        target.write_text("newer", encoding="utf-8")
+        os.utime(target, (copy.stat().st_mtime + 10,) * 2)
+        return QMessageBox.Yes
+
+    window._ask_recovery = save_elsewhere
+    window.offer_recovery()
+    assert window.path is None and ends(window) == [(4, 0)], "Save would aim at the newer file"
+    with mock.patch.object(Path, "stat", side_effect=PermissionError):
+        assert main_window._saved_since(str(target), copy)
+    assert not main_window._saved_since(str(target) + ".gone", copy)
 
 with tempfile.TemporaryDirectory() as folder:
     # A failed write is tried again; a copy that cannot be removed stops nothing.

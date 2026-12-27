@@ -44,6 +44,16 @@ class RecoveryTests(unittest.TestCase):
             with self.assertRaises(recovery.KeepCopyError):
                 recovery.read(path)
 
+    def test_bad_contents_are_reported_as_a_damaged_copy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.recovery"
+            recovery.write(path, Project(), None)
+            good = json.loads(path.read_text(encoding="utf-8"))
+            for bad in ({"original": "a\0b"}, {"project": {**good["project"], "building": 1}}):
+                path.write_text(json.dumps({**good, **bad}), encoding="utf-8")
+                with self.subTest(bad), self.assertRaisesRegex(ProjectFileError, "recovery copy"):
+                    recovery.read(path)
+
     @unittest.skipUnless(os.name == "posix", "Windows has no permission bits to check")
     def test_copies_are_private(self):
         with tempfile.TemporaryDirectory() as folder:

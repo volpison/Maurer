@@ -29,13 +29,15 @@ FILTER = "Maurer project (*.maurer)"
 
 
 def _saved_since(original: str | None, copy: Path) -> bool:
-    """Whether the project file was written after the recovery copy."""
+    """Whether the project file may hold work newer than the recovery copy."""
     if original is None:
         return False
     try:
         return Path(original).stat().st_mtime > copy.stat().st_mtime
-    except OSError:
+    except FileNotFoundError:
         return False
+    except OSError:  # it is there but cannot be checked, so do not aim Save at it
+        return True
 
 
 class MainWindow(QMainWindow):
@@ -322,6 +324,11 @@ class MainWindow(QMainWindow):
             answer = self._ask_recovery(original, newer)
             if answer == QMessageBox.Yes:
                 # Never aim Save at a file that has moved on since these changes.
+                # Checked again: another Maurer may have saved it while the question was open.
+                if not newer and _saved_since(original, copy):
+                    newer = True
+                    self.statusBar().showMessage(
+                        "The file changed meanwhile: restored as an untitled project.", 10000)
                 self._replace(project, None if newer else original)
                 self.history.mark_unsaved()
                 self.autosave.adopt(copy, lock, project, self.path)
@@ -338,8 +345,8 @@ class MainWindow(QMainWindow):
         text = (f"Maurer did not close properly and {name} has unsaved changes. "
                 "Restore them? Nothing is written over your file until you save.")
         if newer:
-            text += ("\n\nThe file was saved again after these changes were made, so they will "
-                     "open as an untitled project.")
+            text += ("\n\nThe file was saved again after these changes were made, or cannot be "
+                     "checked, so they will open as an untitled project.")
         box = QMessageBox(QMessageBox.Question, "Restore unsaved work", text,
                           QMessageBox.Yes | QMessageBox.Discard | QMessageBox.Cancel, self)
         box.button(QMessageBox.Yes).setText("Restore")

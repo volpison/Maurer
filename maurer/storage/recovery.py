@@ -42,11 +42,11 @@ def read(path) -> tuple[Project, str | None]:
         if data["file_type"] != FILE_TYPE:
             raise ValueError("not a recovery copy")
         original = data["original"]
-        if original is not None and not isinstance(original, str):
+        if original is not None and (not isinstance(original, str) or "\0" in original):
             raise ValueError("bad original path")
         return project_file.from_dict(data["project"]), original
     except NewerFileError as error:
         raise KeepCopyError(
             "Unsaved work was made with a newer Maurer. Update Maurer to restore it.") from error
-    except (ValueError, KeyError, TypeError, RecursionError) as error:
+    except (ProjectFileError, ValueError, KeyError, TypeError, RecursionError) as error:
         raise ProjectFileError("A recovery copy is damaged and could not be read.") from error
