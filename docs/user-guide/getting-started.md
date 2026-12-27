@@ -40,4 +40,4 @@ To move one, delete it and place it again.
 
 ## Save your work
 
-Use **File → Save**. Maurer does not save by itself yet. The previous save is kept next to your project with `.bak` added to its name; to go back to it, copy it and remove `.bak` from the copy's name.
+Use **File → Save**. Maurer never saves over your project by itself. While you have unsaved changes it keeps a separate recovery copy, a few seconds behind your work. If Maurer closes unexpectedly, it offers to **Restore** that copy the next time it starts. The previous save is kept next to your project with `.bak` added to its name; to go back to it, copy it and remove `.bak` from the copy's name.
