@@ -32,6 +32,12 @@ class RoomTests(unittest.TestCase):
         self.areas(found, [3.8 * 2.8])
         self.assertAlmostEqual(found[0].perimeter, 2 * (3.8 + 2.8))
 
+    def test_walls_thicker_than_the_room_leave_no_room(self):
+        square = loop((0, 0), (0.5, 0), (0.5, 0.5), (0, 0.5))
+        for thickness in (0.6, 1.0):
+            self.assertEqual(build(*square, thickness=thickness), [])
+        self.areas(build(*square, thickness=0.1), [0.4 * 0.4])
+
     def test_drawing_direction_does_not_matter(self):
         self.areas(build(*[(b, a) for a, b in reversed(BOX)]), [3.8 * 2.8])
 

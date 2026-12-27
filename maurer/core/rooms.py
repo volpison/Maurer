@@ -8,7 +8,7 @@ network; each closed face of it is a room, measured to the faces of its walls.
 
 from dataclasses import dataclass
 from itertools import pairwise
-from math import atan2, dist, floor
+from math import atan2, dist, floor, hypot
 
 TOLERANCE = 1e-4  # metres: points this close are the same point
 MIN_AREA = 0.1  # square metres: smaller gaps between walls are not rooms
@@ -38,20 +38,21 @@ def find(walls) -> list[Room]:
     faces, outsides = [], []
     for cycle in cycles:
         centre = [points[node] for node in cycle]
-        inner = _inset(centre, [edges[frozenset(step)] / 2 for step in _steps(cycle)])
-        (faces if _area(centre) > 0 else outsides).append((part[cycle[0]], cycle, centre, inner))
+        halves = [edges[frozenset(step)] / 2 for step in _steps(cycle)]
+        inner = _inset(centre, halves)
+        (faces if _area(centre) > 0 else outsides).append((part[cycle[0]], halves, centre, inner))
 
     holes = [[] for _ in faces]
-    for group, _cycle, centre, inner in outsides:
+    for group, _halves, centre, inner in outsides:
         around = [(_area(face[2]), i) for i, face in enumerate(faces)
                   if face[0] != group and _inside(centre[0], [face[2]])]
         if around:
             holes[min(around)[1]].append(inner)
 
     rooms = []
-    for (_group, _cycle, centre, inner), inside in zip(faces, holes, strict=True):
+    for (_group, halves, centre, inner), inside in zip(faces, holes, strict=True):
         area = _area(inner) + sum(_area(hole) for hole in inside)  # holes are clockwise
-        if area < MIN_AREA or not _keeps_direction(centre, inner):
+        if area < MIN_AREA or not _keeps_direction(centre, inner) or not _clear(inner, centre, halves):
             continue
         rings = [inner, *inside]
         rooms.append(Room(
@@ -199,6 +200,18 @@ def _keeps_direction(centre, inner) -> bool:
 
     return all(small <= big + TOLERANCE for small, big in
                zip(spread(inner), spread(centre), strict=True)) and _inside(_label([inner]), [centre])
+
+
+def _clear(inner, centre, halves) -> bool:
+    """False when a spot meant to be floor is inside a wall: opposite walls have overlapped."""
+    x, y = _label([inner])
+    for (a, b), half in zip(_steps(centre), halves, strict=True):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = hypot(dx, dy)
+        along = ((x - a[0]) * dx + (y - a[1]) * dy) / length
+        if 0 <= along <= length and abs(dx * (y - a[1]) - dy * (x - a[0])) / length < half - TOLERANCE:
+            return False
+    return True
 
 
 def _area(ring) -> float:
