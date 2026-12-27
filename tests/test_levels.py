@@ -45,8 +45,8 @@ class LevelTests(unittest.TestCase):
         self.assertIn("at least one", levels.remove_problem(Project(), 1))
 
     def test_snapping_is_limited_to_the_given_levels(self):
-        self.assertEqual(walls.snap((4.1, 0.1), self.project, 0.5, levels={1}), (4, 0))
-        self.assertEqual(walls.snap((4.1, 0.1), self.project, 0.5, levels=set()), (4.0, 0.0))
+        self.assertEqual(walls.snap((4.2, 0.1), self.project, 0.5, levels={1}), (4, 0))
+        self.assertEqual(walls.snap((4.2, 0.1), self.project, 0.5, levels=set()), (4.25, 0.0))
 
     def test_round_trip_needs_the_new_reader(self):
         data = project_file.to_dict(self.project)

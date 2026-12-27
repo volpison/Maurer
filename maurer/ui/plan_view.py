@@ -13,6 +13,14 @@ from maurer.geom.joints import outlines
 from maurer.ui import symbols
 
 SNAP_PIXELS = 12
+_NEEDS_WALL = "Choose Wall and draw one first: doors and windows go on walls."
+EMPTY_HINTS = {
+    "wall": "Click to start a wall, click again to end it.\nRight-click or Esc stops drawing.",
+    "slab": "Click one corner of the slab, then the opposite corner.\n"
+            "Right-click or Esc cancels.",
+    "door": _NEEDS_WALL,
+    "window": _NEEDS_WALL,
+}
 
 
 class PlanView(QWidget):
@@ -202,11 +210,10 @@ class PlanView(QWidget):
             symbols.paint(painter, self.to_screen, project.walls[opening.wall_id], opening,
                           "#d9822b" if opening.id == self.selected else "#4a5560")
         self._paint_preview(painter)
-        if not (self._walls_here() or under) and self.start is None:
+        slab_here = any(s.level_id == self.level for s in project.slabs.values())
+        if not (self._walls_here() or slab_here) and self.start is None:
             painter.setPen(QColor("#667"))
-            painter.drawText(self.rect(), Qt.AlignCenter,
-                             "Click to start a wall, click again to end it.\n"
-                             "Right-click or Esc stops drawing.")
+            painter.drawText(self.rect(), Qt.AlignCenter, EMPTY_HINTS[self.tool])
 
     def _paint_grid(self, painter):
         step = 1.0 if self.scale >= 12 else 5.0

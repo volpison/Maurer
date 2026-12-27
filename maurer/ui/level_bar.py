@@ -26,6 +26,7 @@ class LevelBar(QToolBar):
         self.elevation = QDoubleSpinBox()
         self.elevation.setRange(-100.0, 1000.0)
         self.elevation.setSuffix(" m")
+        self.elevation.setSingleStep(0.05)
         self.elevation.setKeyboardTracking(False)
         self.elevation.valueChanged.connect(self.elevation_changed.emit)
         self.addWidget(self.elevation)
@@ -45,6 +46,7 @@ class LevelBar(QToolBar):
         self.combo.setCurrentIndex(self.combo.findData(current))
         value = project.levels[current].elevation
         self.elevation.blockSignals(True)
+        self.elevation.setDecimals(2 if round(value, 2) == value else 3)
         self.elevation.setRange(min(-100.0, value), max(1000.0, value))
         self.elevation.setValue(value)
         self.elevation.blockSignals(False)

@@ -27,7 +27,7 @@ To move one, delete it and place it again.
 
 ## Change or delete
 
-- Right-click a wall, door, window or slab to select it (when you are not drawing a wall).
+- Right-click a wall, door, window or slab to select it (finish or cancel any wall or slab you are drawing first).
 - Edit its sizes in the second toolbar, or press **Delete**. Deleting a wall also deletes its doors and windows.
 - With nothing selected, the boxes set the size of the next element.
 - **Undo** takes back the last change to the building. It does not reset the sizes chosen for the next element.
