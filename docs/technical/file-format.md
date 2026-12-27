@@ -37,3 +37,7 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 | 1 | First format: levels and straight walls |
 | 2 | Added `openings` (doors and windows). Files with openings need version 2: 0.1 could shrink a wall under them |
 | 3 | Added `slabs`. Files with slabs or several levels need version 3 |
+
+## Recovery copies
+
+A `.recovery` file is JSON with `file_type` `maurer-recovery`, `original` (the project file it came from, or null) and `project` (the format above). It lives in the application data folder, not beside the project, and is deleted when the work is saved or deliberately thrown away. Only its owner can read it (on systems with permission bits). A damaged one is renamed to `.damaged` and kept. One that cannot be read now, or needs a newer Maurer, is left as it is and offered again later.

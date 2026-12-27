@@ -4,13 +4,17 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
-### Fixed
+### Added
 
-- With a graphics driver that is not working, the plan stays usable and the 3D view says why it is missing.
+- Autosave: unsaved work is kept in a recovery copy and offered back after a crash.
 
 ### Changed
 
 - Slab corners also snap to the faces of walls, so a floor or roof can sit flush with the outside.
+
+### Fixed
+
+- With a graphics driver that is not working, the plan stays usable and the 3D view says why it is missing.
 
 ## [0.3.0] - 2026-12-27
 

@@ -64,6 +64,10 @@ def _new_id(number: int, *collections) -> None:
         raise ValueError("duplicate ID")
 
 
+class NewerFileError(ProjectFileError):
+    """The file is fine, but this Maurer is too old for it."""
+
+
 def to_dict(project: Project) -> dict:
     levels = [{**lv.extra, "id": lv.id, "name": lv.name, "elevation": lv.elevation}
               for lv in project.levels.values()]
@@ -92,7 +96,7 @@ def from_dict(data) -> Project:
         raise ProjectFileError("This is not a Maurer project. Choose a .maurer file.")
     try:
         if int(data["min_reader_version"]) > SCHEMA_VERSION:
-            raise ProjectFileError("This project needs a newer Maurer. Update Maurer and try again.")
+            raise NewerFileError("This project needs a newer Maurer. Update Maurer and try again.")
         while int(data["schema_version"]) in _MIGRATIONS:
             data = _MIGRATIONS[int(data["schema_version"])](data)
         building = data["building"]
@@ -180,7 +184,7 @@ def _create(path: Path, data: bytes, mode: int | None) -> None:
         os.chmod(path, mode)
 
 
-def _publish(data: bytes, target: Path, mode: int | None) -> None:
+def publish(data: bytes, target: Path, mode: int | None = None) -> None:
     """The target changes only once the new content is complete."""
     partial = _temporary(target)
     try:
@@ -199,18 +203,18 @@ def _replace_keeping_backups(path: Path, data: bytes) -> None:
         # Kept for good the first time an older format is written over.
         keep = path.with_name(f"{path.name}.v{old}.bak")
         if not keep.exists():
-            _publish(previous, keep, mode)
+            publish(previous, keep, mode)
     backup = path.with_name(path.name + ".bak")
     older = backup.read_bytes() if backup.exists() else None
-    _publish(previous, backup, mode)
+    publish(previous, backup, mode)
     try:
-        _publish(data, path, mode)
+        publish(data, path, mode)
     except OSError:
         # Nothing was saved, so the last good backup goes back.
         if older is None:
             backup.unlink()
         else:
-            _publish(older, backup, mode)
+            publish(older, backup, mode)
         raise
 
 
@@ -222,7 +226,7 @@ def save(project: Project, path) -> None:
         if path.exists():
             _replace_keeping_backups(path, data)
         else:
-            _publish(data, path, None)
+            publish(data, path, None)
     except OSError as error:
         raise ProjectFileError(
             "The project could not be saved. Try another folder with Save as.") from error

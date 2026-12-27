@@ -2,10 +2,9 @@
 
 ## Next
 
-1. Autosave
+1. Rooms, and slabs of any shape
 2. Warn when the file changed on disk since it was opened
-3. Slabs of any shape, and rooms
-4. North direction and sun study
+3. North direction and sun study
 
 ## Later
 
