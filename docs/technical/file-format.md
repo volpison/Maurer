@@ -28,7 +28,8 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 - `offset` is measured from the wall start to the middle of the opening; `sill` from the foot of the wall.
 - `min_reader_version` is 4 when the file has slabs, else 3 when it has several levels, else 2 when it has openings, else 1.
 - A slab's `outline` is its corners in order, clockwise or not, at least three of them; its sides do not cross or touch. Its top is at the elevation of its level.
-- A higher `min_reader_version` or `schema_version` already in the file is kept.
+- From a file of a newer schema, `schema_version` and `min_reader_version` are kept when saving.
+- A slab with `start` and `end` and no `outline` is read as a rectangle. 0.3 writes these into a version 4 file that had no slabs.
 - IDs are unique across levels, walls and openings, and there is at least one level.
 - A change to the format needs a new `schema_version` and a migration with a test.
 

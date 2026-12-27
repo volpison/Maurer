@@ -94,6 +94,12 @@ click((6, 0))
 window.plan.cancel()
 window.add_level()
 window.choose_tool("slab")
+# Removing the first corner while the button is still down must not end in a rectangle.
+ends = [window.plan.to_screen(p).toPoint() for p in ((8, 3), (10, 4))]
+QTest.mousePress(window.plan, Qt.LeftButton, Qt.NoModifier, ends[0])
+QTest.keyClick(window.plan, Qt.Key_Backspace)
+assert window.plan._pressed is None, "drag kept without a corner"
+QTest.mouseRelease(window.plan, Qt.LeftButton, Qt.NoModifier, ends[1])
 # Dragging draws a rectangle.
 ends = [window.plan.to_screen(p).toPoint() for p in ((0, 0), (6, 4))]
 QTest.mousePress(window.plan, Qt.LeftButton, Qt.NoModifier, ends[0])

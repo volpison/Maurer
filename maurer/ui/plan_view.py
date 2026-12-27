@@ -184,6 +184,8 @@ class PlanView(QWidget):
             self._finish(tuple(self.corners))
         elif self.corners and event.key() == Qt.Key_Backspace:
             self.corners.pop()
+            if not self.corners:
+                self._pressed = None  # no corner left to drag from
             self.update()
         else:
             super().keyPressEvent(event)

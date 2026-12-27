@@ -48,15 +48,20 @@ def _from_2_to_3(data: dict) -> dict:
     return {**data, "schema_version": 3, "building": {"slabs": [], **data["building"]}}
 
 
+def _outlined(item) -> dict:
+    """A slab of two opposite corners, as version 3 wrote it, with an outline instead."""
+    if not isinstance(item, dict):
+        raise TypeError("a slab is not an object")
+    kept = {key: value for key, value in item.items() if key not in ("start", "end")}
+    (x0, y0), (x1, y1) = item["start"], item["end"]
+    kept["outline"] = [list(p) for p in slab_rules.rectangle((x0, y0), (x1, y1))]
+    return kept
+
+
 def _from_3_to_4(data: dict) -> dict:
     """Version 4 gave slabs any outline, in place of two opposite corners."""
-    found = []
-    for item in data["building"]["slabs"]:
-        kept = {key: value for key, value in item.items() if key not in ("start", "end")}
-        (x0, y0), (x1, y1) = item["start"], item["end"]
-        kept["outline"] = [list(p) for p in slab_rules.rectangle((x0, y0), (x1, y1))]
-        found.append(kept)
-    return {**data, "schema_version": 4, "building": {**data["building"], "slabs": found}}
+    slabs = [_outlined(item) for item in data["building"]["slabs"]]
+    return {**data, "schema_version": 4, "building": {**data["building"], "slabs": slabs}}
 
 
 _MIGRATIONS = {1: _from_1_to_2, 2: _from_2_to_3, 3: _from_3_to_4}
@@ -144,6 +149,9 @@ def from_dict(data) -> Project:
             openings[opening.id] = opening
         slabs = {}
         for item in building["slabs"]:
+            # 0.3 may edit a version 4 file without slabs, and adds its own kind.
+            if isinstance(item, dict) and "outline" not in item:
+                item = _outlined(item)
             outline = tuple(tuple(_number(v) for v in point) for point in item["outline"])
             slab = Slab(int(item["id"]), int(item["level_id"]), outline,
                         _number(item["thickness"]), _unknown(item, _SLAB))
