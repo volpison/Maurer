@@ -4,6 +4,15 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
+### Added
+
+- Levels: add, delete and switch between them; the level below shows faintly in the plan.
+- Rectangular slabs for floors and roofs, with their count, area and volume.
+- **Hide upper levels in 3D**, to look inside.
+- Projects from 0.2 open as before. The first save over one keeps a copy ending in `.v2.bak`.
+
 ### Changed
 
 - Walls now join cleanly: shared ends are mitred, and a wall that ends against another stops at its face.

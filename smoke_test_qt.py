@@ -65,6 +65,35 @@ spin.selectAll()
 QTest.keyClicks(spin, "1.10")
 window.choose_tool("wall")
 assert window.history.project.openings[selected].width == 1.1, "typed size lost on tool change"
+# A floor on the ground level, then a second level with a wall and a roof on top.
+def click(point, button=Qt.LeftButton):
+    QTest.mouseClick(window.plan, button, Qt.NoModifier, window.plan.to_screen(point).toPoint())
+
+
+window.choose_tool("slab")
+click((0, 0))
+click((6, 4))
+window.add_level()
+window.choose_tool("wall")
+click((0, 0))
+click((6, 0))
+window.plan.cancel()
+window.add_level()
+window.choose_tool("slab")
+click((0, 0))
+click((6, 4))
+click((3, 2), Qt.RightButton)
+project = window.history.project
+assert (len(project.levels), len(project.slabs)) == (3, 2), "levels or slabs missing"
+assert window.plan.selected in project.slabs, "slab not selected"
+window.upper_hidden.setChecked(True)
+window.choose_level(1)
+assert window.view.top == 0.0, "upper levels not hidden"
+window.upper_hidden.setChecked(False)
+window.view.frame_all()
+QTest.qWait(300)
+if len(sys.argv) > 1:
+    window.grab().save(sys.argv[1])
 window.history.mark_saved()  # close without the "unsaved" question
 window.close()
 print("smoke test passed")

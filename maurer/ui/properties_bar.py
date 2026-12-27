@@ -6,7 +6,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QDoubleSpinBox, QLabel, QToolBar
 
 FIELDS = {"wall": ("thickness", "height"), "door": ("width", "height"),
-          "window": ("width", "height", "sill")}
+          "window": ("width", "height", "sill"), "slab": ("thickness",)}
 LIMITS = {"thickness": (0.05, 1.0), "width": (0.3, 6.0), "height": (0.3, 10.0),
           "sill": (0.0, 5.0)}
 

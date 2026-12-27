@@ -40,6 +40,18 @@ class Opening:
     extra: dict = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class Slab:
+    """A rectangular floor or roof. Its top is at the elevation of its level."""
+
+    id: int
+    level_id: int
+    start: Point  # one corner
+    end: Point  # the opposite corner
+    thickness: float
+    extra: dict = field(default_factory=dict)
+
+
 @dataclass
 class Project:
     levels: dict[int, Level] = field(default_factory=lambda: {1: Level(1, "Ground floor", 0.0)})
@@ -48,8 +60,10 @@ class Project:
     extra: dict = field(default_factory=dict)
     building_extra: dict = field(default_factory=dict)
     openings: dict[int, Opening] = field(default_factory=dict)
+    slabs: dict[int, Slab] = field(default_factory=dict)
 
     def copy(self) -> "Project":
         # The elements are frozen, so copying the dicts is enough.
         return Project(dict(self.levels), dict(self.walls), self.next_id,
-                       dict(self.extra), dict(self.building_extra), dict(self.openings))
+                       dict(self.extra), dict(self.building_extra), dict(self.openings),
+                       dict(self.slabs))
