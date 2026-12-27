@@ -38,6 +38,10 @@ To move one, delete it and place it again.
 - Plan: drag with the middle button to move, use the wheel to zoom.
 - 3D: drag with the left button to turn, use the wheel to zoom, press **F** to frame the building.
 
+## If the 3D view is not available
+
+When the graphics driver is not working, for example after it crashed, Maurer shows a message in place of the 3D view. The plan keeps working and you can save. Restart the computer or update the driver, then open Maurer again.
+
 ## Save your work
 
 Use **File → Save**. Maurer does not save by itself yet. The previous save is kept next to your project with `.bak` added to its name; to go back to it, copy it and remove `.bak` from the copy's name.

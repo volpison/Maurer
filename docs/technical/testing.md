@@ -4,6 +4,7 @@
 pip install -r requirements.txt
 python -m unittest discover -s tests
 python smoke_test_qt.py
+python smoke_test_no_opengl.py
 node scripts/check-docs.mjs
 node scripts/check-headers.mjs
 ```

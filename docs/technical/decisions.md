@@ -8,3 +8,4 @@
 - **Openings are pieces left out.** A wall is built as pieces around its doors and windows, so no 3D boolean operations are needed.
 - **Slabs are rectangles with their top at the level.** Simple to draw and to check; a roof is a slab on a higher level. Any shape and room detection come later.
 - **Joints are geometry, not data.** Corners are worked out from the wall ends each time, so the file format is unchanged. Walls that cross without a shared end are not joined. Totals stay measured along centre lines.
+- **OpenGL is tried before the 3D widget is made.** A `QOpenGLWidget` on a broken driver can spoil the whole window, so a label stands in for it. A driver that fails while Maurer is running is not covered.

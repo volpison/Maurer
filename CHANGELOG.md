@@ -4,6 +4,10 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Fixed
+
+- With a graphics driver that is not working, the plan stays usable and the 3D view says why it is missing.
+
 ### Changed
 
 - Slab corners also snap to the faces of walls, so a floor or roof can sit flush with the outside.
