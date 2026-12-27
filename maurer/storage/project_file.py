@@ -13,14 +13,14 @@ from maurer.core import slabs as slab_rules
 from maurer.core.model import Level, Opening, Project, Slab, Wall
 
 FILE_TYPE = "maurer-project"
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 _ROOT = {"file_type", "schema_version", "min_reader_version", "building"}
 _BUILDING = {"next_id", "levels", "walls", "openings", "slabs"}
 _LEVEL = {"id", "name", "elevation"}
 _WALL = {"id", "level_id", "start", "end", "thickness", "height"}
 _OPENING = {"id", "wall_id", "kind", "offset", "width", "height", "sill"}
-_SLAB = {"id", "level_id", "start", "end", "thickness"}
+_SLAB = {"id", "level_id", "outline", "thickness"}
 
 
 class ProjectFileError(Exception):
@@ -48,13 +48,26 @@ def _from_2_to_3(data: dict) -> dict:
     return {**data, "schema_version": 3, "building": {"slabs": [], **data["building"]}}
 
 
-_MIGRATIONS = {1: _from_1_to_2, 2: _from_2_to_3}
+def _from_3_to_4(data: dict) -> dict:
+    """Version 4 gave slabs any outline, in place of two opposite corners."""
+    found = []
+    for item in data["building"]["slabs"]:
+        kept = {key: value for key, value in item.items() if key not in ("start", "end")}
+        (x0, y0), (x1, y1) = item["start"], item["end"]
+        kept["outline"] = [list(p) for p in slab_rules.rectangle((x0, y0), (x1, y1))]
+        found.append(kept)
+    return {**data, "schema_version": 4, "building": {**data["building"], "slabs": found}}
+
+
+_MIGRATIONS = {1: _from_1_to_2, 2: _from_2_to_3, 3: _from_3_to_4}
 
 
 def _needed_reader(project: Project) -> int:
     """The oldest version that would not misread this building."""
-    if project.slabs or len(project.levels) > 1:
-        return 3  # 0.2 hides slabs and draws all levels on one plan
+    if project.slabs:
+        return 4  # 0.3 knows only rectangular slabs
+    if len(project.levels) > 1:
+        return 3  # 0.2 draws all levels on one plan
     return 2 if project.openings else 1
 
 
@@ -77,8 +90,9 @@ def to_dict(project: Project) -> dict:
     openings = [{**o.extra, "id": o.id, "wall_id": o.wall_id, "kind": o.kind, "offset": o.offset,
                  "width": o.width, "height": o.height, "sill": o.sill}
                 for o in project.openings.values()]
-    slabs = [{**s.extra, "id": s.id, "level_id": s.level_id, "start": list(s.start),
-              "end": list(s.end), "thickness": s.thickness} for s in project.slabs.values()]
+    slabs = [{**s.extra, "id": s.id, "level_id": s.level_id,
+              "outline": [list(p) for p in s.outline], "thickness": s.thickness}
+             for s in project.slabs.values()]
     return {
         **project.extra,
         "file_type": FILE_TYPE,
@@ -130,10 +144,10 @@ def from_dict(data) -> Project:
             openings[opening.id] = opening
         slabs = {}
         for item in building["slabs"]:
-            start, end = (tuple(_number(v) for v in item[key]) for key in ("start", "end"))
-            slab = Slab(int(item["id"]), int(item["level_id"]), start, end,
+            outline = tuple(tuple(_number(v) for v in point) for point in item["outline"])
+            slab = Slab(int(item["id"]), int(item["level_id"]), outline,
                         _number(item["thickness"]), _unknown(item, _SLAB))
-            if (len(start) != 2 or len(end) != 2 or slab.level_id not in levels
+            if (any(len(point) != 2 for point in outline) or slab.level_id not in levels
                     or not slab_rules.possible(slab)):
                 raise ValueError("impossible slab")
             _new_id(slab.id, levels, walls, openings, slabs)

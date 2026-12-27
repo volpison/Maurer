@@ -42,12 +42,11 @@ class Opening:
 
 @dataclass(frozen=True)
 class Slab:
-    """A rectangular floor or roof. Its top is at the elevation of its level."""
+    """A flat floor or roof. Its top is at the elevation of its level."""
 
     id: int
     level_id: int
-    start: Point  # one corner
-    end: Point  # the opposite corner
+    outline: tuple[Point, ...]  # the corners, in order; the sides do not cross
     thickness: float
     extra: dict = field(default_factory=dict)
 

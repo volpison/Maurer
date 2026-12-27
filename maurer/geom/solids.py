@@ -127,8 +127,9 @@ def wall_mesh(wall: Wall, elevation: float, openings=(), outline=None) -> np.nda
 
 
 def slab_mesh(slab: Slab, elevation: float) -> np.ndarray:
-    (x0, x1), (y0, y1) = (sorted(pair) for pair in zip(slab.start, slab.end, strict=True))
-    outline = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float)
+    outline = np.array(slab.outline, float)
+    if _area(outline) < 0:  # drawn clockwise
+        outline = outline[::-1]
     return _prism(outline, elevation - slab.thickness, elevation)
 
 

@@ -5,8 +5,8 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 ```json
 {
   "file_type": "maurer-project",
-  "schema_version": 3,
-  "min_reader_version": 3,
+  "schema_version": 4,
+  "min_reader_version": 4,
   "building": {
     "next_id": 5,
     "levels": [{ "id": 1, "name": "Ground floor", "elevation": 0.0 }],
@@ -14,7 +14,8 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
                 "thickness": 0.15, "height": 2.8 }],
     "openings": [{ "id": 3, "wall_id": 2, "kind": "door", "offset": 1.0,
                    "width": 0.9, "height": 2.1, "sill": 0.0 }],
-    "slabs": [{ "id": 4, "level_id": 1, "start": [0, 0], "end": [4, 3], "thickness": 0.15 }]
+    "slabs": [{ "id": 4, "level_id": 1, "outline": [[0, 0], [4, 0], [4, 3], [0, 3]],
+                "thickness": 0.15 }]
   }
 }
 ```
@@ -25,8 +26,9 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 - Unknown fields at the top level, in `building`, in levels, walls, openings and slabs are kept and written back.
 - Saving keeps the previous file as `<name>.maurer.bak`. The first save over an older format also keeps `<name>.maurer.v<old schema>.bak`, such as `.v1.bak` or `.v2.bak`.
 - `offset` is measured from the wall start to the middle of the opening; `sill` from the foot of the wall.
-- `min_reader_version` is 3 when the file has slabs or several levels, else 2 when it has openings, else 1.
-- A slab's `start` and `end` are opposite corners; its top is at the elevation of its level. A higher value from a newer file is kept.
+- `min_reader_version` is 4 when the file has slabs, else 3 when it has several levels, else 2 when it has openings, else 1.
+- A slab's `outline` is its corners in order, clockwise or not, at least three of them; its sides do not cross or touch. Its top is at the elevation of its level.
+- A higher `min_reader_version` or `schema_version` already in the file is kept.
 - IDs are unique across levels, walls and openings, and there is at least one level.
 - A change to the format needs a new `schema_version` and a migration with a test.
 
@@ -37,6 +39,7 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 | 1 | First format: levels and straight walls |
 | 2 | Added `openings` (doors and windows). Files with openings need version 2: 0.1 could shrink a wall under them |
 | 3 | Added `slabs`. Files with slabs or several levels need version 3 |
+| 4 | A slab's `start` and `end` became `outline`, so it can have any shape. Files with slabs need version 4 |
 
 ## Recovery copies
 

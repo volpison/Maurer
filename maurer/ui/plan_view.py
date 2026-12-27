@@ -16,8 +16,8 @@ SNAP_PIXELS = 12
 _NEEDS_WALL = "Choose Wall and draw one first: doors and windows go on walls."
 EMPTY_HINTS = {
     "wall": "Click to start a wall, click again to end it.\nRight-click or Esc stops drawing.",
-    "slab": "Click one corner of the slab, then the opposite corner.\n"
-            "Right-click or Esc cancels.",
+    "slab": "Click the corners of the slab, then the first one again (or press Enter).\n"
+            "Drag for a rectangle. Backspace removes a corner; right-click or Esc cancels.",
     "door": _NEEDS_WALL,
     "window": _NEEDS_WALL,
 }
@@ -27,7 +27,8 @@ class PlanView(QWidget):
     wall_drawn = Signal(object, object)  # start, end
     picked = Signal(object)  # element ID or None
     opening_placed = Signal(object)  # draft Opening
-    slab_drawn = Signal(object, object)  # opposite corners
+    slab_drawn = Signal(object)  # outline
+    refused = Signal(str)  # why a corner or slab was not accepted
 
     def __init__(self, history):
         super().__init__()
@@ -44,6 +45,8 @@ class PlanView(QWidget):
         self.origin = None  # screen position of plan (0, 0)
         self.start = None  # first point of the wall being drawn
         self.hover = None
+        self.corners = []  # of the slab being drawn
+        self._pressed = None  # where the first slab corner was pressed, to tell a drag
         self._pan_from = None
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
@@ -124,7 +127,8 @@ class PlanView(QWidget):
             painter.drawText(QRectF(at.x() - 60, at.y() - 10, 120, 20), Qt.AlignCenter, text)
 
     def cancel(self):
-        self.start = None
+        self.start = self._pressed = None
+        self.corners = []
         self.update()
 
     def resizeEvent(self, _event):
@@ -135,7 +139,7 @@ class PlanView(QWidget):
         if event.button() == Qt.MiddleButton:
             self._pan_from = position
         elif event.button() == Qt.RightButton:
-            if self.start is not None:
+            if self.start is not None or self.corners:
                 self.cancel()
             else:
                 point = self.to_plan(position)
@@ -148,15 +152,12 @@ class PlanView(QWidget):
             if draft is not None:
                 self.opening_placed.emit(draft)
             self.update()
+        elif event.button() == Qt.LeftButton and self.tool == "slab":
+            self._add_corner(position)
         elif event.button() == Qt.LeftButton:
             point = self._snapped(position)
             if self.start is None:
                 self.start = point
-            elif self.tool == "slab":
-                if min(abs(point[0] - self.start[0]),
-                       abs(point[1] - self.start[1])) >= slabs.MIN_SIDE:
-                    start, self.start = self.start, None
-                    self.slab_drawn.emit(start, point)
             elif dist(self.start, point) >= walls.MIN_LENGTH:
                 start, self.start = self.start, point  # keep drawing from here
                 self.wall_drawn.emit(start, point)
@@ -173,6 +174,54 @@ class PlanView(QWidget):
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MiddleButton:
             self._pan_from = None
+        elif event.button() == Qt.LeftButton and self._pressed is not None:
+            pressed, self._pressed = self._pressed, None
+            if self._dragged(pressed, event.position()):
+                self._finish(slabs.rectangle(self.corners[0], self._snapped(event.position())))
+
+    def keyPressEvent(self, event):
+        if self.corners and event.key() in (Qt.Key_Return, Qt.Key_Enter):
+            self._finish(tuple(self.corners))
+        elif self.corners and event.key() == Qt.Key_Backspace:
+            self.corners.pop()
+            self.update()
+        else:
+            super().keyPressEvent(event)
+
+    @staticmethod
+    def _dragged(start: QPointF, end: QPointF) -> bool:
+        return (end - start).manhattanLength() > SNAP_PIXELS
+
+    def _closes(self, position: QPointF) -> bool:
+        """True when a click here lands on the first corner and so ends the slab."""
+        if len(self.corners) < 3:
+            return False
+        return (self.to_screen(self.corners[0]) - position).manhattanLength() <= SNAP_PIXELS
+
+    def _add_corner(self, position):
+        if self._closes(position):
+            self._finish(tuple(self.corners))
+            return
+        point = self._snapped(position)
+        if self.corners and dist(self.corners[-1], point) < slabs.MIN_SIDE:
+            return  # the second click of a double click
+        reason = slabs.problem([*self.corners, point], closed=False)
+        if reason:
+            self.refused.emit(f"Corner not added. {reason}")
+            return
+        if not self.corners:
+            self._pressed = position
+        self.corners.append(point)
+        self.update()
+
+    def _finish(self, outline):
+        """Draw the slab, or say why not and keep the corners."""
+        reason = slabs.problem(outline)
+        if reason:
+            self.refused.emit(f"Slab not drawn. {reason}")
+            return
+        self.cancel()
+        self.slab_drawn.emit(outline)
 
     def leaveEvent(self, _event):
         self.hover = self._pointer = None
@@ -205,14 +254,11 @@ class PlanView(QWidget):
 
     def _slab_at(self, point):
         for slab in reversed(list(self.history.project.slabs.values())):
-            inside = all(min(a, b) <= v <= max(a, b)
-                         for v, a, b in zip(point, slab.start, slab.end, strict=True))
-            if slab.level_id == self.level and inside:
+            polygon = QPolygonF([QPointF(x, y) for x, y in slab.outline])
+            if slab.level_id == self.level and polygon.containsPoint(QPointF(*point),
+                                                                    Qt.OddEvenFill):
                 return slab.id
         return None
-
-    def _rectangle(self, start, end) -> QRectF:
-        return QRectF(self.to_screen(start), self.to_screen(end)).normalized()
 
     def _draft(self, point):
         """The door or window that a click here would place, or None away from walls."""
@@ -235,7 +281,7 @@ class PlanView(QWidget):
                 color = "#d9822b" if slab.id == self.selected else "#8a96a3"
                 painter.setPen(QPen(QColor(color), 1.5))
                 painter.setBrush(QColor(138, 150, 163, 40))
-                painter.drawRect(self._rectangle(slab.start, slab.end))
+                painter.drawPolygon(QPolygonF([self.to_screen(p) for p in slab.outline]))
         under = levels.below(project, self.level)
         outlined = self._outlines()
         if under:  # the level below, faintly, to line walls up
@@ -256,7 +302,7 @@ class PlanView(QWidget):
         self._paint_room_areas(painter)
         self._paint_preview(painter)
         slab_here = any(s.level_id == self.level for s in project.slabs.values())
-        if not (self._walls_here() or slab_here) and self.start is None:
+        if not (self._walls_here() or slab_here or self.corners) and self.start is None:
             painter.setPen(QColor("#667"))
             painter.drawText(self.rect(), Qt.AlignCenter, EMPTY_HINTS[self.tool])
 
@@ -282,13 +328,30 @@ class PlanView(QWidget):
         painter.setBrush(Qt.NoBrush)
         end = self.to_screen(self.hover)
         painter.drawEllipse(end, 4, 4)
-        if self.start is not None and self.tool == "slab":
-            painter.drawRect(self._rectangle(self.start, self.hover))
-            width, depth = (abs(self.hover[i] - self.start[i]) for i in (0, 1))
-            painter.drawText(end + QPointF(10, -10), f"{width:.2f} × {depth:.2f} m")
+        if self.tool == "slab":
+            self._paint_slab_preview(painter, end)
         elif self.start is not None:
             painter.drawLine(self.to_screen(self.start), end)
             painter.drawText(end + QPointF(10, -10), f"{dist(self.start, self.hover):.2f} m")
+
+    def _paint_slab_preview(self, painter, end):
+        if not self.corners:
+            return
+        first = self.to_screen(self.corners[0])
+        cursor = self.to_screen(self._pointer)
+        if self._pressed is not None and self._dragged(self._pressed, cursor):
+            painter.drawRect(QRectF(first, end).normalized())
+            width, depth = (abs(self.hover[i] - self.corners[0][i]) for i in (0, 1))
+            painter.drawText(end + QPointF(10, -10), f"{width:.2f} × {depth:.2f} m")
+            return
+        closing = self._closes(cursor)
+        path = [self.to_screen(p) for p in self.corners]
+        painter.drawPolyline(QPolygonF([*path, first if closing else end]))
+        if closing:
+            painter.drawEllipse(first, 7, 7)
+        else:
+            text = f"{dist(self.corners[-1], self.hover):.2f} m"
+            painter.drawText(end + QPointF(10, -10), text)
 
     def _paint_opening_preview(self, painter):
         draft = None if self._pointer is None else self._draft(self._pointer)
