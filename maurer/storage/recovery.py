@@ -7,10 +7,14 @@ from pathlib import Path
 
 from maurer.core.model import Project
 from maurer.storage import project_file
-from maurer.storage.project_file import ProjectFileError
+from maurer.storage.project_file import NewerFileError, ProjectFileError
 
 FILE_TYPE = "maurer-recovery"
 SUFFIX = ".recovery"
+
+
+class KeepCopyError(ProjectFileError):
+    """The copy cannot be restored now, but may be later, so it must stay as it is."""
 
 
 def write(path, project: Project, original: str | None) -> None:
@@ -18,8 +22,9 @@ def write(path, project: Project, original: str | None) -> None:
     data = {"file_type": FILE_TYPE, "original": original,
             "project": project_file.to_dict(project)}
     try:
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        project_file.publish(json.dumps(data).encode("utf-8"), Path(path))
+        Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Unsaved work is private: only its owner may read the copy.
+        project_file.publish(json.dumps(data).encode("utf-8"), Path(path), 0o600)
     except OSError as error:
         raise ProjectFileError(
             "The recovery copy could not be written. Save your project now.") from error
@@ -28,12 +33,20 @@ def write(path, project: Project, original: str | None) -> None:
 def read(path) -> tuple[Project, str | None]:
     """The unsaved project and the file it came from, if it had one."""
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        content = Path(path).read_bytes()
+    except OSError as error:
+        raise KeepCopyError(
+            "A recovery copy could not be read. Maurer will try again next time.") from error
+    try:
+        data = json.loads(content.decode("utf-8"))
         if data["file_type"] != FILE_TYPE:
             raise ValueError("not a recovery copy")
         original = data["original"]
         if original is not None and not isinstance(original, str):
             raise ValueError("bad original path")
         return project_file.from_dict(data["project"]), original
-    except (OSError, ValueError, KeyError, TypeError, RecursionError) as error:
+    except NewerFileError as error:
+        raise KeepCopyError(
+            "Unsaved work was made with a newer Maurer. Update Maurer to restore it.") from error
+    except (ValueError, KeyError, TypeError, RecursionError) as error:
         raise ProjectFileError("A recovery copy is damaged and could not be read.") from error

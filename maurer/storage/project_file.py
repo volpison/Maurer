@@ -64,6 +64,10 @@ def _new_id(number: int, *collections) -> None:
         raise ValueError("duplicate ID")
 
 
+class NewerFileError(ProjectFileError):
+    """The file is fine, but this Maurer is too old for it."""
+
+
 def to_dict(project: Project) -> dict:
     levels = [{**lv.extra, "id": lv.id, "name": lv.name, "elevation": lv.elevation}
               for lv in project.levels.values()]
@@ -92,7 +96,7 @@ def from_dict(data) -> Project:
         raise ProjectFileError("This is not a Maurer project. Choose a .maurer file.")
     try:
         if int(data["min_reader_version"]) > SCHEMA_VERSION:
-            raise ProjectFileError("This project needs a newer Maurer. Update Maurer and try again.")
+            raise NewerFileError("This project needs a newer Maurer. Update Maurer and try again.")
         while int(data["schema_version"]) in _MIGRATIONS:
             data = _MIGRATIONS[int(data["schema_version"])](data)
         building = data["building"]

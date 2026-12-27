@@ -1,5 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Nick Volpison (aka Nelson Volpiano Neto) and contributors
 # SPDX-License-Identifier: MIT
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,6 +31,26 @@ class RecoveryTests(unittest.TestCase):
                 path.write_text(text, encoding="utf-8")
                 with self.subTest(text), self.assertRaises(ProjectFileError):
                     recovery.read(path)
+
+    def test_copies_that_may_work_later_are_told_apart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "a.recovery"
+            with self.assertRaises(recovery.KeepCopyError):
+                recovery.read(folder)  # cannot be read at all
+            recovery.write(path, Project(), None)
+            data = json.loads(path.read_text(encoding="utf-8"))
+            data["project"]["min_reader_version"] = 99
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.assertRaises(recovery.KeepCopyError):
+                recovery.read(path)
+
+    @unittest.skipUnless(os.name == "posix", "Windows has no permission bits to check")
+    def test_copies_are_private(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "new" / "a.recovery"
+            recovery.write(path, Project(), None)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
 
     def test_restored_work_counts_as_unsaved(self):
         history = History(Project())

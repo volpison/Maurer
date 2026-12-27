@@ -40,4 +40,4 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 
 ## Recovery copies
 
-A `.recovery` file is JSON with `file_type` `maurer-recovery`, `original` (the project file it came from, or null) and `project` (the format above). It lives in the application data folder, not beside the project, and is deleted when the work is saved or deliberately thrown away. A damaged one is renamed to `.damaged` and kept.
+A `.recovery` file is JSON with `file_type` `maurer-recovery`, `original` (the project file it came from, or null) and `project` (the format above). It lives in the application data folder, not beside the project, and is deleted when the work is saved or deliberately thrown away. Only its owner can read it (on systems with permission bits). A damaged one is renamed to `.damaged` and kept. One that cannot be read now, or needs a newer Maurer, is left as it is and offered again later.

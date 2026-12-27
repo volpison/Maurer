@@ -28,6 +28,16 @@ from maurer.ui.view3d import View3D
 FILTER = "Maurer project (*.maurer)"
 
 
+def _saved_since(original: str | None, copy: Path) -> bool:
+    """Whether the project file was written after the recovery copy."""
+    if original is None:
+        return False
+    try:
+        return Path(original).stat().st_mtime > copy.stat().st_mtime
+    except OSError:
+        return False
+
+
 class MainWindow(QMainWindow):
     def __init__(self, recovery_folder=None):
         super().__init__()
@@ -300,30 +310,36 @@ class MainWindow(QMainWindow):
             try:
                 project, original = recovery.read(copy)
             except project_file.ProjectFileError as error:
-                copy.replace(copy.with_suffix(".damaged"))  # kept, but not asked about again
+                if not isinstance(error, recovery.KeepCopyError):
+                    try:  # kept, but not asked about again
+                        copy.replace(copy.with_suffix(".damaged"))
+                    except OSError:
+                        pass  # it stays, and is reported again next time
                 lock.unlock()
                 QMessageBox.warning(self, "Could not restore", str(error))
                 continue
-            answer = self._ask_recovery(copy, original)
+            newer = _saved_since(original, copy)
+            answer = self._ask_recovery(original, newer)
             if answer == QMessageBox.Yes:
-                self._replace(project, original)
+                # Never aim Save at a file that has moved on since these changes.
+                self._replace(project, None if newer else original)
                 self.history.mark_unsaved()
-                self.autosave.adopt(copy, lock)
+                self.autosave.adopt(copy, lock, project, self.path)
                 self.refresh()
                 return
             if answer == QMessageBox.Discard:
-                copy.unlink(missing_ok=True)
+                self.autosave.remove(copy)
             lock.unlock()
             if answer == QMessageBox.Cancel:
                 return
 
-    def _ask_recovery(self, copy, original):
+    def _ask_recovery(self, original, newer):
         name = Path(original).name if original else "an untitled project"
         text = (f"Maurer did not close properly and {name} has unsaved changes. "
                 "Restore them? Nothing is written over your file until you save.")
-        if original and Path(original).exists() and \
-                Path(original).stat().st_mtime > copy.stat().st_mtime:
-            text += "\n\nThe file was saved again after these changes were made."
+        if newer:
+            text += ("\n\nThe file was saved again after these changes were made, so they will "
+                     "open as an untitled project.")
         box = QMessageBox(QMessageBox.Question, "Restore unsaved work", text,
                           QMessageBox.Yes | QMessageBox.Discard | QMessageBox.Cancel, self)
         box.button(QMessageBox.Yes).setText("Restore")

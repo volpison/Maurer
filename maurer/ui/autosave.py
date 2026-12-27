@@ -17,6 +17,13 @@ from maurer.storage.project_file import ProjectFileError
 DELAY = 5000  # milliseconds from a change to the copy
 
 
+def _modified(path: Path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except OSError:  # another Maurer removed it meanwhile
+        return None
+
+
 def _lock(path: Path) -> QLockFile | None:
     lock = QLockFile(str(path) + ".lock")
     lock.setStaleLockTime(0)  # only a lock of a process that is gone is stale
@@ -59,7 +66,7 @@ class Autosave(QObject):
             return
         try:
             if self.path is None:
-                self.folder.mkdir(parents=True, exist_ok=True)
+                self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
                 path = self.folder / (uuid.uuid4().hex + recovery.SUFFIX)
                 self._held = _lock(path)
                 if self._held is None:
@@ -70,27 +77,41 @@ class Autosave(QObject):
             self._written = state
         except (OSError, ProjectFileError):
             self.failed.emit("Autosave failed. Save your project now.")
+            self._timer.start()  # try again, even if nothing else changes
 
     def discard(self) -> None:
         """The work was saved or thrown away on purpose."""
         self._timer.stop()
         self._pending = self._written = None
         if self.path is not None:
-            self.path.unlink(missing_ok=True)
-            self._held.unlock()
+            path, lock = self.path, self._held
             self.path = self._held = None
+            self.remove(path)
+            lock.unlock()
+
+    def remove(self, path: Path) -> None:
+        """A copy that cannot be removed is reported, and never stops the user."""
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            self.failed.emit(
+                "An old recovery copy could not be removed. Maurer may offer it again.")
 
     def left_behind(self):
         """(path, lock) of each copy that no running Maurer owns, newest first."""
         if self.folder is None or not self.folder.is_dir():
             return
-        found = sorted(self.folder.glob("*" + recovery.SUFFIX),
-                       key=lambda p: p.stat().st_mtime, reverse=True)
-        for path in found:
+        found = [(when, path) for path in self.folder.glob("*" + recovery.SUFFIX)
+                 if (when := _modified(path)) is not None]
+        for _, path in sorted(found, reverse=True):
             if path != self.path and (lock := _lock(path)) is not None:
-                yield path, lock
+                if path.exists():
+                    yield path, lock
+                else:
+                    lock.unlock()
 
-    def adopt(self, path: Path, lock: QLockFile) -> None:
+    def adopt(self, path: Path, lock: QLockFile, project, original: str | None) -> None:
         """Carry on with a restored copy, so it stays until the work is saved."""
         self.discard()
         self.path, self._held = path, lock
+        self._written = (project.copy(), original)  # not rewritten until something changes
