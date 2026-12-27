@@ -50,11 +50,18 @@ class PlanView(QWidget):
         self.setCursor(Qt.CrossCursor)
 
     # Screen y grows downwards, plan y grows upwards.
+    def _place_origin(self):
+        """Also done on first use: with a broken driver, no resize event may come first."""
+        if self.origin is None:
+            self.origin = QPointF(self.width() * 0.2, self.height() * 0.8)
+
     def to_screen(self, point) -> QPointF:
+        self._place_origin()
         return QPointF(self.origin.x() + point[0] * self.scale,
                        self.origin.y() - point[1] * self.scale)
 
     def to_plan(self, position: QPointF):
+        self._place_origin()
         return ((position.x() - self.origin.x()) / self.scale,
                 (self.origin.y() - position.y()) / self.scale)
 
@@ -89,8 +96,7 @@ class PlanView(QWidget):
         self.update()
 
     def resizeEvent(self, _event):
-        if self.origin is None:
-            self.origin = QPointF(self.width() * 0.2, self.height() * 0.8)
+        self._place_origin()
 
     def mousePressEvent(self, event):
         position = event.position()

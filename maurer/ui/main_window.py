@@ -23,7 +23,7 @@ from maurer.ui.autosave import Autosave
 from maurer.ui.level_bar import LevelBar
 from maurer.ui.plan_view import PlanView
 from maurer.ui.properties_bar import PropertiesBar
-from maurer.ui.view3d import View3D
+from maurer.ui.view3d import create_view
 
 FILTER = "Maurer project (*.maurer)"
 
@@ -49,7 +49,7 @@ class MainWindow(QMainWindow):
         self.history = History(Project())
         self.path = None
         self.plan = PlanView(self.history)
-        self.view = View3D(self.history)
+        self.view = create_view(self.history)
         self.wall_size = {"thickness": 0.15, "height": 2.80}
         splitter = QSplitter()
         splitter.addWidget(self.plan)

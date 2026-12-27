@@ -9,8 +9,9 @@ import numpy as np
 from OpenGL import GL
 from OpenGL.GL import shaders
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QSurfaceFormat
+from PySide6.QtGui import QOffscreenSurface, QOpenGLContext, QSurfaceFormat
 from PySide6.QtOpenGLWidgets import QOpenGLWidget
+from PySide6.QtWidgets import QLabel
 
 from maurer.geom.camera import framing_distance, view_projection
 from maurer.geom.solids import project_mesh
@@ -33,6 +34,61 @@ FRAGMENT = """
 varying float light;
 void main() { gl_FragColor = vec4(vec3(0.82, 0.76, 0.68) * light, 1.0); }
 """
+
+
+NO_OPENGL = ("The 3D view is not available because the graphics driver is not working.\n\n"
+             "You can keep working in the plan. To get 3D back, restart the computer or "
+             "update the graphics driver, then open Maurer again.")
+
+
+def _compile():
+    return shaders.compileProgram(
+        shaders.compileShader(VERTEX, GL.GL_VERTEX_SHADER),
+        shaders.compileShader(FRAGMENT, GL.GL_FRAGMENT_SHADER),
+        validate=False)
+
+
+def opengl_works() -> bool:
+    """Try the 3D view's shaders off screen, before any OpenGL widget exists."""
+    context = QOpenGLContext()
+    if not context.create():
+        return False
+    surface = QOffscreenSurface()
+    surface.setFormat(context.format())
+    surface.create()
+    if not context.makeCurrent(surface):
+        return False
+    try:
+        GL.glDeleteProgram(_compile())
+        return True
+    except Exception:  # whatever a broken driver raises
+        log.exception("OpenGL is not usable")
+        return False
+    finally:
+        context.doneCurrent()
+
+
+def create_view(history):
+    return View3D(history) if opengl_works() else NoView3D(history)
+
+
+class NoView3D(QLabel):
+    """Stands in for the 3D view, so that the plan keeps working."""
+
+    def __init__(self, history):
+        super().__init__(NO_OPENGL)
+        self.setWordWrap(True)
+        self.setAlignment(Qt.AlignCenter)
+        self.setMargin(24)
+        self.setMinimumSize(300, 300)
+        self.history = history
+        self.top = None
+
+    def refresh(self):
+        pass
+
+    def frame_all(self):
+        pass
 
 
 class View3D(QOpenGLWidget):
@@ -70,10 +126,7 @@ class View3D(QOpenGLWidget):
 
     def initializeGL(self):
         try:
-            self._program = shaders.compileProgram(
-                shaders.compileShader(VERTEX, GL.GL_VERTEX_SHADER),
-                shaders.compileShader(FRAGMENT, GL.GL_FRAGMENT_SHADER),
-                validate=False)
+            self._program = _compile()
             self._buffer = GL.glGenBuffers(1)
             self._dirty = True
         except Exception:  # driver problems must not take the plan editor down
@@ -81,9 +134,11 @@ class View3D(QOpenGLWidget):
             self.failed = True
 
     def paintGL(self):
+        if self.failed:  # not even clearing is safe without a working context
+            return
         GL.glClearColor(0.16, 0.18, 0.21, 1.0)
         GL.glClear(GL.GL_COLOR_BUFFER_BIT | GL.GL_DEPTH_BUFFER_BIT)
-        if self.failed or not len(self._mesh):
+        if not len(self._mesh):
             return
         GL.glEnable(GL.GL_DEPTH_TEST)
         GL.glUseProgram(self._program)
