@@ -26,6 +26,10 @@ To move one, delete it and place it again.
 - **Hide upper levels in 3D** (key H) shows only the current level and those below.
 - **Delete level** works only on an empty level.
 
+## Rooms
+
+When walls close off a space, Maurer shows it in pale green with its floor area, measured between the faces of the walls. There is nothing to draw: move or delete a wall and the areas follow. Doors and windows do not open a room up, and a wall that sticks into a room without dividing it is not taken off the area. The status bar adds up the rooms of all levels. If a room is too small on screen to show its area, zoom in.
+
 ## Change or delete
 
 - Right-click a wall, door, window or slab to select it (finish or cancel any wall or slab you are drawing first).

@@ -5,10 +5,10 @@
 from math import ceil, dist, floor
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
-from maurer.core import levels, openings, slabs, walls
+from maurer.core import levels, openings, rooms, slabs, walls
 from maurer.geom.joints import outlines
 from maurer.ui import symbols
 
@@ -39,6 +39,7 @@ class PlanView(QWidget):
         self.sizes["slab"] = {"thickness": slabs.THICKNESS}
         self._pointer = None
         self._joined = ((), {})  # the walls last joined, and their outlines
+        self._rooms = ((), {})  # the walls last searched, and the rooms of each level
         self.scale = 50.0  # pixels per metre
         self.origin = None  # screen position of plan (0, 0)
         self.start = None  # first point of the wall being drawn
@@ -90,6 +91,37 @@ class PlanView(QWidget):
         if current != self._joined[0]:
             self._joined = (current, outlines(self.history.project))
         return self._joined[1]
+
+    def rooms(self):
+        """The rooms of each level, searched again only when a wall has changed."""
+        project = self.history.project
+        current = tuple(project.walls.values())
+        if current != self._rooms[0]:
+            self._rooms = (current, {
+                level: rooms.find([w for w in current if w.level_id == level])
+                for level in {w.level_id for w in current}})
+        return self._rooms[1]
+
+    def _paint_rooms(self, painter):
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor("#eef4ea"))
+        for room in self.rooms().get(self.level, ()):
+            path = QPainterPath()
+            for ring in (room.outline, *room.holes):
+                path.addPolygon(QPolygonF([self.to_screen(p) for p in ring]))
+                path.closeSubpath()
+            painter.drawPath(path)
+
+    def _paint_room_areas(self, painter):
+        painter.setPen(QColor("#3f6b35"))
+        for room in self.rooms().get(self.level, ()):
+            text = f"{room.area:.2f} m²"
+            metrics = painter.fontMetrics()
+            width, height = metrics.horizontalAdvance(text), metrics.ascent()
+            if not rooms.fits(room, width / self.scale, height / self.scale):
+                continue  # too small on screen; zooming in shows it
+            at = self.to_screen(room.label)
+            painter.drawText(QRectF(at.x() - 60, at.y() - 10, 120, 20), Qt.AlignCenter, text)
 
     def cancel(self):
         self.start = None
@@ -196,6 +228,7 @@ class PlanView(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.fillRect(self.rect(), QColor("#ffffff"))
         self._paint_grid(painter)
+        self._paint_rooms(painter)
         project = self.history.project
         for slab in project.slabs.values():
             if slab.level_id == self.level:
@@ -220,6 +253,7 @@ class PlanView(QWidget):
         for opening in self._openings_here():
             symbols.paint(painter, self.to_screen, project.walls[opening.wall_id], opening,
                           "#d9822b" if opening.id == self.selected else "#4a5560")
+        self._paint_room_areas(painter)
         self._paint_preview(painter)
         slab_here = any(s.level_id == self.level for s in project.slabs.values())
         if not (self._walls_here() or slab_here) and self.start is None:

@@ -7,6 +7,7 @@ The format follows Keep a Changelog, and versions follow SemVer.
 ### Added
 
 - Autosave: unsaved work is kept in a recovery copy and offered back after a crash.
+- Rooms: closed spaces show their floor area, and the status bar adds them up.
 
 ### Changed
 
