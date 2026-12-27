@@ -130,10 +130,12 @@ class MainWindow(QMainWindow):
             self.plan.selected = None
         total = walls.totals(project.walls.values(), project.openings.values())
         floors = slabs.totals(project.slabs.values())
+        found = [room for level in self.plan.rooms().values() for room in level]
         self.quantities.setText(
             f"Walls {total.count} | Doors {total.doors} | Windows {total.windows} | "
             f"{total.length:.2f} m | "
             f"face area {total.face_area:.2f} m² | volume {total.volume:.2f} m³ | "
+            f"Rooms {len(found)}, {sum(room.area for room in found):.2f} m² | "
             f"Slabs {floors.count}, {floors.area:.2f} m², {floors.volume:.2f} m³")
         self.level_bar.show_levels(project, self.plan.level)
         self.view.top = (project.levels[self.plan.level].elevation

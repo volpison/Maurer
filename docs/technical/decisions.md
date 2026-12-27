@@ -10,3 +10,4 @@
 - **Joints are geometry, not data.** Corners are worked out from the wall ends each time, so the file format is unchanged. Walls that cross without a shared end are not joined. Totals stay measured along centre lines.
 - **Autosave writes a recovery copy, never the user's file.** Saving stays a deliberate act. The copy is made 5 seconds after a change; a lock file tells a crashed window's copy from a running one's.
 - **OpenGL is tried before the 3D widget is made.** A `QOpenGLWidget` on a broken driver can spoil the whole window, so a label stands in for it. A driver that fails while Maurer is running is not covered.
+- **Rooms are worked out, not saved.** They follow the walls, so the file format is unchanged. Names for rooms would need to be saved and are left for later. Stubs that stick into a room are not taken off its area.
