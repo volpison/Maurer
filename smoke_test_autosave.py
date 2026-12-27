@@ -87,6 +87,9 @@ with tempfile.TemporaryDirectory() as folder:
     os.utime(copy, (1, 1))
     window, asked = restore(folder)
     assert asked == [True] and window.path is None, "Save would aim at the newer file"
+    saved = json.loads(window.autosave.path.read_text(encoding="utf-8"))
+    assert saved["original"] is None, "a second crash would aim Save at the file again"
+    window.autosave.discard()
 
 with tempfile.TemporaryDirectory() as folder:
     # The file is saved again while the question is open; one that cannot be checked counts too.
@@ -112,6 +115,9 @@ with tempfile.TemporaryDirectory() as folder:
     with mock.patch.object(Path, "stat", side_effect=PermissionError):
         assert main_window._saved_since(str(target), copy)
     assert not main_window._saved_since(str(target) + ".gone", copy)
+    os.utime(target, (copy.stat().st_mtime - 1,) * 2)
+    assert main_window._saved_since(str(target), copy), "too close to tell apart on FAT"
+    window.autosave.discard()
 
 with tempfile.TemporaryDirectory() as folder:
     # A failed write is tried again; a copy that cannot be removed stops nothing.

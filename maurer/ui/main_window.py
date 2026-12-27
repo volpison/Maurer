@@ -33,7 +33,8 @@ def _saved_since(original: str | None, copy: Path) -> bool:
     if original is None:
         return False
     try:
-        return Path(original).stat().st_mtime > copy.stat().st_mtime
+        # Some drives (FAT) keep times in 2 s steps, so a close call counts as newer.
+        return Path(original).stat().st_mtime > copy.stat().st_mtime - 2
     except FileNotFoundError:
         return False
     except OSError:  # it is there but cannot be checked, so do not aim Save at it
@@ -331,8 +332,9 @@ class MainWindow(QMainWindow):
                         "The file changed meanwhile: restored as an untitled project.", 10000)
                 self._replace(project, None if newer else original)
                 self.history.mark_unsaved()
-                self.autosave.adopt(copy, lock, project, self.path)
+                self.autosave.adopt(copy, lock, project, original)
                 self.refresh()
+                self.autosave.flush()  # if now untitled, the copy must say so too
                 return
             if answer == QMessageBox.Discard:
                 self.autosave.remove(copy)

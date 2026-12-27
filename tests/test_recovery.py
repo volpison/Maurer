@@ -29,8 +29,9 @@ class RecoveryTests(unittest.TestCase):
             path = Path(folder) / "a.recovery"
             for text in ("", "[]", '{"file_type": "maurer-project"}'):
                 path.write_text(text, encoding="utf-8")
-                with self.subTest(text), self.assertRaises(ProjectFileError):
+                with self.subTest(text), self.assertRaises(ProjectFileError) as caught:
                     recovery.read(path)
+                self.assertNotIsInstance(caught.exception, recovery.KeepCopyError)
 
     def test_copies_that_may_work_later_are_told_apart(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -49,10 +50,15 @@ class RecoveryTests(unittest.TestCase):
             path = Path(folder) / "a.recovery"
             recovery.write(path, Project(), None)
             good = json.loads(path.read_text(encoding="utf-8"))
-            for bad in ({"original": "a\0b"}, {"project": {**good["project"], "building": 1}}):
+            bad_parts = [{"original": "a\0b"}, {"project": {**good["project"], "building": 1}}]
+            if os.name == "posix":  # Windows file names may hold a lone surrogate
+                bad_parts.append({"original": "\ud800"})
+            for bad in bad_parts:
                 path.write_text(json.dumps({**good, **bad}), encoding="utf-8")
-                with self.subTest(bad), self.assertRaisesRegex(ProjectFileError, "recovery copy"):
+                with self.subTest(bad), self.assertRaisesRegex(
+                        ProjectFileError, "recovery copy") as caught:
                     recovery.read(path)
+                self.assertNotIsInstance(caught.exception, recovery.KeepCopyError)
 
     @unittest.skipUnless(os.name == "posix", "Windows has no permission bits to check")
     def test_copies_are_private(self):

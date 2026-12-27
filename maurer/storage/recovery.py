@@ -3,6 +3,7 @@
 """Recovery copies of unsaved work. See docs/technical/file-format.md."""
 
 import json
+import os
 from pathlib import Path
 
 from maurer.core.model import Project
@@ -44,6 +45,8 @@ def read(path) -> tuple[Project, str | None]:
         original = data["original"]
         if original is not None and (not isinstance(original, str) or "\0" in original):
             raise ValueError("bad original path")
+        if original is not None:
+            os.fsencode(original)  # raises for text that cannot be a file name here
         return project_file.from_dict(data["project"]), original
     except NewerFileError as error:
         raise KeepCopyError(
