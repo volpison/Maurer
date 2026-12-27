@@ -115,6 +115,8 @@ def _along(point, wall):
     (ax, ay), (bx, by) = wall.start, wall.end
     dx, dy = bx - ax, by - ay
     long = dx * dx + dy * dy
+    if long < TOLERANCE * TOLERANCE:  # only a hand-edited file has walls this short
+        return None
     share = ((point[0] - ax) * dx + (point[1] - ay) * dy) / long
     if not 0 < share < 1 or dist(point, (ax + share * dx, ay + share * dy)) > TOLERANCE:
         return None
@@ -212,6 +214,14 @@ def _clear(inner, centre, halves) -> bool:
         if 0 <= along <= length and abs(dx * (y - a[1]) - dy * (x - a[0])) / length < half - TOLERANCE:
             return False
     return True
+
+
+def fits(room: Room, width: float, height: float) -> bool:
+    """True when a box this size, centred on the label, is all floor."""
+    x, y = room.label
+    rings = [room.outline, *room.holes]
+    return all(_inside((x + i * width / 2, y + j * height / 2), rings)
+               for i in (-1, 0, 1) for j in (-1, 0, 1))
 
 
 def _area(ring) -> float:

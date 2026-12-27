@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Nick Volpison (aka Nelson Volpiano Neto) and contributors
 # SPDX-License-Identifier: MIT
 import unittest
+from dataclasses import replace
 
 from maurer.core import rooms, walls
 from maurer.core.model import Project
@@ -37,6 +38,19 @@ class RoomTests(unittest.TestCase):
         for thickness in (0.6, 1.0):
             self.assertEqual(build(*square, thickness=thickness), [])
         self.areas(build(*square, thickness=0.1), [0.4 * 0.4])
+
+    def test_label_box_must_be_all_floor(self):
+        room = build(*loop((0, 0), (4, 0), (4, 0.4), (0, 0.4)))[0]  # 3.8 x 0.2 of floor
+        self.assertTrue(rooms.fits(room, 1.0, 0.15))
+        self.assertFalse(rooms.fits(room, 1.0, 0.3))
+        self.assertFalse(rooms.fits(room, 4.0, 0.15))
+
+    def test_wall_too_short_to_measure_is_ignored(self):
+        project = Project()
+        for line in BOX:
+            walls.add_wall(project, *line, 0.2, 2.8)
+        short = replace(next(iter(project.walls.values())), id=99, start=(2, 0), end=(2, 1e-200))
+        self.areas(rooms.find([*project.walls.values(), short]), [3.8 * 2.8])
 
     def test_drawing_direction_does_not_matter(self):
         self.areas(build(*[(b, a) for a, b in reversed(BOX)]), [3.8 * 2.8])

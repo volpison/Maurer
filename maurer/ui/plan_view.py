@@ -116,8 +116,9 @@ class PlanView(QWidget):
         painter.setPen(QColor("#3f6b35"))
         for room in self.rooms().get(self.level, ()):
             text = f"{room.area:.2f} m²"
-            xs = [x for x, _y in room.outline]
-            if (max(xs) - min(xs)) * self.scale < painter.fontMetrics().horizontalAdvance(text) + 4:
+            metrics = painter.fontMetrics()
+            width, height = metrics.horizontalAdvance(text), metrics.ascent()
+            if not rooms.fits(room, width / self.scale, height / self.scale):
                 continue  # too small on screen; zooming in shows it
             at = self.to_screen(room.label)
             painter.drawText(QRectF(at.x() - 60, at.y() - 10, 120, 20), Qt.AlignCenter, text)
