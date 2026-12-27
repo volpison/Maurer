@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from maurer.core import openings, walls
-from maurer.geom.solids import footprint
+from maurer.geom.joints import outlines
 from maurer.ui import symbols
 
 SNAP_PIXELS = 12
@@ -27,6 +27,7 @@ class PlanView(QWidget):
         self.tool = "wall"  # or "door", "window"
         self.sizes = {kind: dict(size) for kind, size in openings.DEFAULTS.items()}
         self._pointer = None
+        self._joined = ((), {})  # the walls last joined, and their outlines
         self.scale = 50.0  # pixels per metre
         self.origin = None  # screen position of plan (0, 0)
         self.start = None  # first point of the wall being drawn
@@ -48,6 +49,13 @@ class PlanView(QWidget):
 
     def _snapped(self, position):
         return walls.snap(self.to_plan(position), self.history.project, SNAP_PIXELS / self.scale)
+
+    def _outlines(self):
+        """The joined wall shapes, worked out again only when a wall has changed."""
+        current = tuple(self.history.project.walls.values())
+        if current != self._joined[0]:
+            self._joined = (current, outlines(self.history.project))
+        return self._joined[1]
 
     def cancel(self):
         self.start = None
@@ -106,10 +114,10 @@ class PlanView(QWidget):
         self.update()
 
     def _wall_at(self, point):
-        for wall in reversed(self.history.project.walls.values()):
-            polygon = QPolygonF([QPointF(x, y) for x, y in footprint(wall)])
+        for wall_id, outline in reversed(list(self._outlines().items())):
+            polygon = QPolygonF([QPointF(x, y) for x, y in outline])
             if polygon.containsPoint(QPointF(*point), Qt.OddEvenFill):
-                return wall.id
+                return wall_id
         return None
 
     def _opening_at(self, point):
@@ -134,11 +142,11 @@ class PlanView(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.fillRect(self.rect(), QColor("#ffffff"))
         self._paint_grid(painter)
-        for wall in self.history.project.walls.values():
-            color = QColor("#d9822b" if wall.id == self.selected else "#4a5560")
+        for wall_id, outline in self._outlines().items():
+            color = QColor("#d9822b" if wall_id == self.selected else "#4a5560")
             painter.setPen(QPen(color.darker(140), 1))
             painter.setBrush(color)
-            painter.drawPolygon(QPolygonF([self.to_screen(p) for p in footprint(wall)]))
+            painter.drawPolygon(QPolygonF([self.to_screen(p) for p in outline]))
         project = self.history.project
         for opening in project.openings.values():
             symbols.paint(painter, self.to_screen, project.walls[opening.wall_id], opening,

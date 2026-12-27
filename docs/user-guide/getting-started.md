@@ -6,7 +6,7 @@
 2. Click again to end it. The next wall starts from there.
 3. Right-click or press Esc to stop drawing.
 
-Points snap to the ends of other walls, or to a 25 cm grid.
+Points snap to the ends of other walls, or to a 25 cm grid. Walls that share an end join at a clean corner. Very sharp corners (under about 30°) and very short, thick walls are left with square ends that overlap. Where two walls cross, draw them as separate pieces that meet at the crossing.
 
 ## Add doors and windows
 

@@ -4,6 +4,15 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Changed
+
+- Walls now join cleanly: shared ends are mitred, and a wall that ends against another stops at its face.
+
+### Known limitations
+
+- Very sharp corners (under about 30°) and very short, thick walls are left overlapping.
+- A door or window placed at the very end of a wall reaches into the corner, where the other wall partly covers it.
+
 ### Fixed
 
 - A size still being typed is no longer lost when you change tools, undo or redo.
