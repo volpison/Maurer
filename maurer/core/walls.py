@@ -11,9 +11,14 @@ MIN_LENGTH = 0.05
 GRID = 0.25
 
 
-def snap(point: Point, project: Project, reach: float, grid: float = GRID) -> Point:
-    """The nearest wall end within reach, or else the nearest grid point."""
-    ends = [end for wall in project.walls.values() for end in (wall.start, wall.end)]
+def snap(point: Point, project: Project, reach: float, grid: float = GRID,
+         levels=None) -> Point:
+    """The nearest wall end within reach, or else the nearest grid point.
+
+    With levels, only the walls on those level IDs attract the point.
+    """
+    ends = [end for wall in project.walls.values() if levels is None or wall.level_id in levels
+            for end in (wall.start, wall.end)]
     nearest = min(ends, key=lambda end: dist(end, point), default=None)
     if nearest is not None and dist(nearest, point) <= reach:
         return nearest

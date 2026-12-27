@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from maurer.core.model import Project, Wall
+from maurer.core.model import Project, Slab, Wall
 from maurer.core.openings import in_wall
 from maurer.core.walls import length
 from maurer.geom.joints import clip, outlines
@@ -126,9 +126,20 @@ def wall_mesh(wall: Wall, elevation: float, openings=(), outline=None) -> np.nda
     return np.vstack(meshes or [np.empty((0, 6))])
 
 
-def project_mesh(project: Project) -> np.ndarray:
+def slab_mesh(slab: Slab, elevation: float) -> np.ndarray:
+    (x0, x1), (y0, y1) = (sorted(pair) for pair in zip(slab.start, slab.end, strict=True))
+    outline = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float)
+    return _prism(outline, elevation - slab.thickness, elevation)
+
+
+def project_mesh(project: Project, top: float | None = None) -> np.ndarray:
+    """Everything, or only the levels whose elevation is not above top."""
+    shown = {i for i, level in project.levels.items()
+             if top is None or level.elevation <= top}
     shapes = outlines(project)
     meshes = [wall_mesh(w, project.levels[w.level_id].elevation, in_wall(project, w.id),
                         shapes[w.id])
-              for w in project.walls.values()]
+              for w in project.walls.values() if w.level_id in shown]
+    meshes += [slab_mesh(s, project.levels[s.level_id].elevation)
+               for s in project.slabs.values() if s.level_id in shown]
     return np.vstack(meshes).astype(np.float32) if meshes else np.empty((0, 6), np.float32)

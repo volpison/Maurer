@@ -1,31 +1,42 @@
 # SPDX-FileCopyrightText: 2026 Nick Volpison (aka Nelson Volpiano Neto) and contributors
 # SPDX-License-Identifier: MIT
-"""The 2D plan: draw walls, place doors and windows, select, pan and zoom."""
+"""The 2D plan: draw walls and slabs, place doors and windows, select, pan and zoom."""
 
 from math import ceil, dist, floor
 
-from PySide6.QtCore import QPointF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
-from maurer.core import openings, walls
+from maurer.core import levels, openings, slabs, walls
 from maurer.geom.joints import outlines
 from maurer.ui import symbols
 
 SNAP_PIXELS = 12
+_NEEDS_WALL = "Choose Wall and draw one first: doors and windows go on walls."
+EMPTY_HINTS = {
+    "wall": "Click to start a wall, click again to end it.\nRight-click or Esc stops drawing.",
+    "slab": "Click one corner of the slab, then the opposite corner.\n"
+            "Right-click or Esc cancels.",
+    "door": _NEEDS_WALL,
+    "window": _NEEDS_WALL,
+}
 
 
 class PlanView(QWidget):
     wall_drawn = Signal(object, object)  # start, end
     picked = Signal(object)  # element ID or None
     opening_placed = Signal(object)  # draft Opening
+    slab_drawn = Signal(object, object)  # opposite corners
 
     def __init__(self, history):
         super().__init__()
         self.history = history
         self.selected = None
-        self.tool = "wall"  # or "door", "window"
+        self.level = 1  # the level being edited
+        self.tool = "wall"  # or "door", "window", "slab"
         self.sizes = {kind: dict(size) for kind, size in openings.DEFAULTS.items()}
+        self.sizes["slab"] = {"thickness": slabs.THICKNESS}
         self._pointer = None
         self._joined = ((), {})  # the walls last joined, and their outlines
         self.scale = 50.0  # pixels per metre
@@ -48,7 +59,18 @@ class PlanView(QWidget):
                 (self.origin.y() - position.y()) / self.scale)
 
     def _snapped(self, position):
-        return walls.snap(self.to_plan(position), self.history.project, SNAP_PIXELS / self.scale)
+        project = self.history.project
+        under = levels.below(project, self.level)
+        shown = {self.level} | ({under.id} if under else set())
+        return walls.snap(self.to_plan(position), project, SNAP_PIXELS / self.scale, levels=shown)
+
+    def _walls_here(self):
+        return [w for w in self.history.project.walls.values() if w.level_id == self.level]
+
+    def _openings_here(self):
+        project = self.history.project
+        return [o for o in project.openings.values()
+                if project.walls[o.wall_id].level_id == self.level]
 
     def _outlines(self):
         """The joined wall shapes, worked out again only when a wall has changed."""
@@ -75,8 +97,10 @@ class PlanView(QWidget):
             else:
                 point = self.to_plan(position)
                 found = self._opening_at(point)
-                self.picked.emit(found if found is not None else self._wall_at(point))
-        elif event.button() == Qt.LeftButton and self.tool != "wall":
+                if found is None:
+                    found = self._wall_at(point)
+                self.picked.emit(found if found is not None else self._slab_at(point))
+        elif event.button() == Qt.LeftButton and self.tool in openings.DEFAULTS:
             draft = self._draft(self.to_plan(position))
             if draft is not None:
                 self.opening_placed.emit(draft)
@@ -85,6 +109,11 @@ class PlanView(QWidget):
             point = self._snapped(position)
             if self.start is None:
                 self.start = point
+            elif self.tool == "slab":
+                if min(abs(point[0] - self.start[0]),
+                       abs(point[1] - self.start[1])) >= slabs.MIN_SIDE:
+                    start, self.start = self.start, None
+                    self.slab_drawn.emit(start, point)
             elif dist(self.start, point) >= walls.MIN_LENGTH:
                 start, self.start = self.start, point  # keep drawing from here
                 self.wall_drawn.emit(start, point)
@@ -114,7 +143,10 @@ class PlanView(QWidget):
         self.update()
 
     def _wall_at(self, point):
+        here = {w.id for w in self._walls_here()}
         for wall_id, outline in reversed(list(self._outlines().items())):
+            if wall_id not in here:
+                continue
             polygon = QPolygonF([QPointF(x, y) for x, y in outline])
             if polygon.containsPoint(QPointF(*point), Qt.OddEvenFill):
                 return wall_id
@@ -122,11 +154,22 @@ class PlanView(QWidget):
 
     def _opening_at(self, point):
         project = self.history.project
-        for opening in project.openings.values():
+        for opening in self._openings_here():
             wall = project.walls[opening.wall_id]
             if symbols.covers(wall, opening, point):
                 return opening.id
         return None
+
+    def _slab_at(self, point):
+        for slab in reversed(list(self.history.project.slabs.values())):
+            inside = all(min(a, b) <= v <= max(a, b)
+                         for v, a, b in zip(point, slab.start, slab.end, strict=True))
+            if slab.level_id == self.level and inside:
+                return slab.id
+        return None
+
+    def _rectangle(self, start, end) -> QRectF:
+        return QRectF(self.to_screen(start), self.to_screen(end)).normalized()
 
     def _draft(self, point):
         """The door or window that a click here would place, or None away from walls."""
@@ -142,21 +185,35 @@ class PlanView(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.fillRect(self.rect(), QColor("#ffffff"))
         self._paint_grid(painter)
-        for wall_id, outline in self._outlines().items():
-            color = QColor("#d9822b" if wall_id == self.selected else "#4a5560")
+        project = self.history.project
+        for slab in project.slabs.values():
+            if slab.level_id == self.level:
+                color = "#d9822b" if slab.id == self.selected else "#8a96a3"
+                painter.setPen(QPen(QColor(color), 1.5))
+                painter.setBrush(QColor(138, 150, 163, 40))
+                painter.drawRect(self._rectangle(slab.start, slab.end))
+        under = levels.below(project, self.level)
+        outlined = self._outlines()
+        if under:  # the level below, faintly, to line walls up
+            painter.setPen(QPen(QColor("#b9c2cc"), 1, Qt.DashLine))
+            painter.setBrush(Qt.NoBrush)
+            for wall in project.walls.values():
+                if wall.level_id == under.id:
+                    painter.drawPolygon(
+                        QPolygonF([self.to_screen(p) for p in outlined[wall.id]]))
+        for wall in self._walls_here():
+            color = QColor("#d9822b" if wall.id == self.selected else "#4a5560")
             painter.setPen(QPen(color.darker(140), 1))
             painter.setBrush(color)
-            painter.drawPolygon(QPolygonF([self.to_screen(p) for p in outline]))
-        project = self.history.project
-        for opening in project.openings.values():
+            painter.drawPolygon(QPolygonF([self.to_screen(p) for p in outlined[wall.id]]))
+        for opening in self._openings_here():
             symbols.paint(painter, self.to_screen, project.walls[opening.wall_id], opening,
                           "#d9822b" if opening.id == self.selected else "#4a5560")
         self._paint_preview(painter)
-        if not self.history.project.walls and self.start is None:
+        slab_here = any(s.level_id == self.level for s in project.slabs.values())
+        if not (self._walls_here() or slab_here) and self.start is None:
             painter.setPen(QColor("#667"))
-            painter.drawText(self.rect(), Qt.AlignCenter,
-                             "Click to start a wall, click again to end it.\n"
-                             "Right-click or Esc stops drawing.")
+            painter.drawText(self.rect(), Qt.AlignCenter, EMPTY_HINTS[self.tool])
 
     def _paint_grid(self, painter):
         step = 1.0 if self.scale >= 12 else 5.0
@@ -173,14 +230,18 @@ class PlanView(QWidget):
     def _paint_preview(self, painter):
         if self.hover is None:
             return
-        if self.tool != "wall":
+        if self.tool in openings.DEFAULTS:
             self._paint_opening_preview(painter)
             return
         painter.setPen(QPen(QColor("#2b7bd9"), 2, Qt.DashLine))
         painter.setBrush(Qt.NoBrush)
         end = self.to_screen(self.hover)
         painter.drawEllipse(end, 4, 4)
-        if self.start is not None:
+        if self.start is not None and self.tool == "slab":
+            painter.drawRect(self._rectangle(self.start, self.hover))
+            width, depth = (abs(self.hover[i] - self.start[i]) for i in (0, 1))
+            painter.drawText(end + QPointF(10, -10), f"{width:.2f} × {depth:.2f} m")
+        elif self.start is not None:
             painter.drawLine(self.to_screen(self.start), end)
             painter.drawText(end + QPointF(10, -10), f"{dist(self.start, self.hover):.2f} m")
 

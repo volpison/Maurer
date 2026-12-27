@@ -16,9 +16,18 @@ Points snap to the ends of other walls, or to a 25 cm grid. Walls that share an 
 
 To move one, delete it and place it again.
 
+## Levels, floors and roofs
+
+- **Add level** puts a new level on top and switches to it. Its **Elevation** can be changed.
+- The level below shows as dashed lines, and new walls snap to its corners.
+- Choose **Slab** (key 4), click one corner, then the opposite one. The top of a slab is at its level's elevation.
+- A floor is a slab on the ground level. A roof is a slab on a level above the last walls.
+- **Hide upper levels in 3D** (key H) shows only the current level and those below.
+- **Delete level** works only on an empty level.
+
 ## Change or delete
 
-- Right-click a wall, door or window to select it (when you are not drawing a wall).
+- Right-click a wall, door, window or slab to select it (finish or cancel any wall or slab you are drawing first).
 - Edit its sizes in the second toolbar, or press **Delete**. Deleting a wall also deletes its doors and windows.
 - With nothing selected, the boxes set the size of the next element.
 - **Undo** takes back the last change to the building. It does not reset the sizes chosen for the next element.

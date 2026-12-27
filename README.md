@@ -1,8 +1,8 @@
 # Maurer
 
-A small proof-of-concept BIM tool in Python, Qt 6 and NumPy. Draw walls, doors and windows in a 2D plan and see them in 3D.
+A small proof-of-concept BIM tool in Python, Qt 6 and NumPy. Draw walls, doors, windows and slabs on several levels in a 2D plan and see them in 3D.
 
-**Version 0.2:** walls, doors and windows. Slabs are not there yet.
+**Version 0.3:** walls, doors, windows, rectangular slabs and levels.
 
 ## Run it
 

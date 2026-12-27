@@ -2,9 +2,10 @@
 
 ## Next
 
-1. Slabs, and more than one level
-2. Autosave
-3. Warn when the file changed on disk since it was opened
+1. Autosave
+2. Warn when the file changed on disk since it was opened
+3. Slabs of any shape, and rooms
+4. North direction and sun study
 
 ## Later
 

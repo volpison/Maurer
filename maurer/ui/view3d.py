@@ -44,6 +44,7 @@ class View3D(QOpenGLWidget):
         self.setFormat(surface)
         self.setMinimumSize(300, 300)
         self.history = history
+        self.top = None  # hide levels above this elevation
         self.yaw, self.pitch, self.distance = radians(-60), radians(35), 18.0
         self.target = np.array([4.0, 3.0, 1.0])
         self.failed = False
@@ -54,7 +55,7 @@ class View3D(QOpenGLWidget):
         self._drag_from = None
 
     def refresh(self):
-        self._mesh = project_mesh(self.history.project)
+        self._mesh = project_mesh(self.history.project, self.top)
         self._dirty = True
         self.update()
 

@@ -9,16 +9,18 @@ import uuid
 from pathlib import Path
 
 from maurer.core import openings as opening_rules
-from maurer.core.model import Level, Opening, Project, Wall
+from maurer.core import slabs as slab_rules
+from maurer.core.model import Level, Opening, Project, Slab, Wall
 
 FILE_TYPE = "maurer-project"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 _ROOT = {"file_type", "schema_version", "min_reader_version", "building"}
-_BUILDING = {"next_id", "levels", "walls", "openings"}
+_BUILDING = {"next_id", "levels", "walls", "openings", "slabs"}
 _LEVEL = {"id", "name", "elevation"}
 _WALL = {"id", "level_id", "start", "end", "thickness", "height"}
 _OPENING = {"id", "wall_id", "kind", "offset", "width", "height", "sill"}
+_SLAB = {"id", "level_id", "start", "end", "thickness"}
 
 
 class ProjectFileError(Exception):
@@ -41,7 +43,19 @@ def _from_1_to_2(data: dict) -> dict:
     return {**data, "schema_version": 2, "building": {"openings": [], **data["building"]}}
 
 
-_MIGRATIONS = {1: _from_1_to_2}
+def _from_2_to_3(data: dict) -> dict:
+    """Version 3 added slabs."""
+    return {**data, "schema_version": 3, "building": {"slabs": [], **data["building"]}}
+
+
+_MIGRATIONS = {1: _from_1_to_2, 2: _from_2_to_3}
+
+
+def _needed_reader(project: Project) -> int:
+    """The oldest version that would not misread this building."""
+    if project.slabs or len(project.levels) > 1:
+        return 3  # 0.2 hides slabs and draws all levels on one plan
+    return 2 if project.openings else 1
 
 
 def _new_id(number: int, *collections) -> None:
@@ -59,16 +73,17 @@ def to_dict(project: Project) -> dict:
     openings = [{**o.extra, "id": o.id, "wall_id": o.wall_id, "kind": o.kind, "offset": o.offset,
                  "width": o.width, "height": o.height, "sill": o.sill}
                 for o in project.openings.values()]
+    slabs = [{**s.extra, "id": s.id, "level_id": s.level_id, "start": list(s.start),
+              "end": list(s.end), "thickness": s.thickness} for s in project.slabs.values()]
     return {
         **project.extra,
         "file_type": FILE_TYPE,
         "schema_version": max(SCHEMA_VERSION, project.extra.get("schema_version", 0)),
-        # 0.1 would show solid walls and could shrink one under a door it cannot see.
         # A newer Maurer may have asked for a higher floor for reasons unknown here.
-        "min_reader_version": max(2 if project.openings else 1,
+        "min_reader_version": max(_needed_reader(project),
                                   project.extra.get("min_reader_version", 1)),
         "building": {**project.building_extra, "next_id": project.next_id,
-                     "levels": levels, "walls": walls, "openings": openings},
+                     "levels": levels, "walls": walls, "openings": openings, "slabs": slabs},
     }
 
 
@@ -109,12 +124,23 @@ def from_dict(data) -> Project:
                 raise ValueError("impossible opening")
             _new_id(opening.id, levels, walls, openings)
             openings[opening.id] = opening
-        next_id = max([int(building["next_id"]), *(i + 1 for i in (*levels, *walls, *openings))])
+        slabs = {}
+        for item in building["slabs"]:
+            start, end = (tuple(_number(v) for v in item[key]) for key in ("start", "end"))
+            slab = Slab(int(item["id"]), int(item["level_id"]), start, end,
+                        _number(item["thickness"]), _unknown(item, _SLAB))
+            if (len(start) != 2 or len(end) != 2 or slab.level_id not in levels
+                    or not slab_rules.possible(slab)):
+                raise ValueError("impossible slab")
+            _new_id(slab.id, levels, walls, openings, slabs)
+            slabs[slab.id] = slab
+        ids = (*levels, *walls, *openings, *slabs)
+        next_id = max([int(building["next_id"]), *(i + 1 for i in ids)])
         extra = _unknown(data, _ROOT)
         if int(data["schema_version"]) > SCHEMA_VERSION:
             extra["schema_version"] = int(data["schema_version"])
             extra["min_reader_version"] = int(data["min_reader_version"])
-        return Project(levels, walls, next_id, extra, _unknown(building, _BUILDING), openings)
+        return Project(levels, walls, next_id, extra, _unknown(building, _BUILDING), openings, slabs)
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         raise ProjectFileError(
             "This project file is damaged. Try the .bak file next to it.") from error

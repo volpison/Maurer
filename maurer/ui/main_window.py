@@ -15,10 +15,11 @@ from PySide6.QtWidgets import (
     QToolBar,
 )
 
-from maurer.core import openings, walls
+from maurer.core import levels, openings, slabs, walls
 from maurer.core.history import History
 from maurer.core.model import Project
 from maurer.storage import project_file
+from maurer.ui.level_bar import LevelBar
 from maurer.ui.plan_view import PlanView
 from maurer.ui.properties_bar import PropertiesBar
 from maurer.ui.view3d import View3D
@@ -48,6 +49,11 @@ class MainWindow(QMainWindow):
         self.plan.picked.connect(self.select)
         self.plan.opening_placed.connect(self.place_opening)
         self.properties.changed.connect(self.set_property)
+        self.plan.slab_drawn.connect(self.draw_slab)
+        self.level_bar.chosen.connect(self.choose_level)
+        self.level_bar.add_asked.connect(self.add_level)
+        self.level_bar.remove_asked.connect(self.remove_level)
+        self.level_bar.elevation_changed.connect(self.set_elevation)
         self.resize(1200, 700)
         self.refresh()
 
@@ -69,6 +75,8 @@ class MainWindow(QMainWindow):
         }
         for title, entries in groups.items():
             submenu = menu.addMenu(title)
+            if title == "View":
+                view_menu = submenu
             for text, shortcut, call in entries:
                 action = QAction(text, self)
                 action.setShortcut(shortcut)
@@ -79,7 +87,7 @@ class MainWindow(QMainWindow):
         bar.addSeparator()
         tools = QActionGroup(self)
         insert = menu.addMenu("Insert")
-        for number, kind in enumerate(("wall", "door", "window"), 1):
+        for number, kind in enumerate(("wall", "door", "window", "slab"), 1):
             action = QAction(kind.title(), self, checkable=True, checked=kind == "wall")
             action.setShortcut(QKeySequence(str(number)))
             action.triggered.connect(lambda _checked=False, k=kind: self.choose_tool(k))
@@ -89,16 +97,31 @@ class MainWindow(QMainWindow):
         self.addToolBarBreak()
         self.properties = PropertiesBar()
         self.addToolBar(self.properties)
+        self.level_bar = LevelBar()
+        self.addToolBar(self.level_bar)
+        self.upper_hidden = QAction("Hide upper levels in 3D", self, checkable=True)
+        self.upper_hidden.setShortcut(QKeySequence("H"))
+        self.upper_hidden.toggled.connect(lambda _on: self.refresh())
+        view_menu.addAction(self.upper_hidden)
+        self.level_bar.addAction(self.upper_hidden)
 
     def refresh(self):
         project = self.history.project
-        if self.plan.selected not in project.walls and self.plan.selected not in project.openings:
+        if self.plan.level not in project.levels:
+            self.plan.level = levels.ordered(project)[0].id
+        if not any(self.plan.selected in found
+                   for found in (project.walls, project.openings, project.slabs)):
             self.plan.selected = None
         total = walls.totals(project.walls.values(), project.openings.values())
+        floors = slabs.totals(project.slabs.values())
         self.quantities.setText(
             f"Walls {total.count} | Doors {total.doors} | Windows {total.windows} | "
             f"{total.length:.2f} m | "
-            f"face area {total.face_area:.2f} m² | volume {total.volume:.2f} m³")
+            f"face area {total.face_area:.2f} m² | volume {total.volume:.2f} m³ | "
+            f"Slabs {floors.count}, {floors.area:.2f} m², {floors.volume:.2f} m³")
+        self.level_bar.show_levels(project, self.plan.level)
+        self.view.top = (project.levels[self.plan.level].elevation
+                         if self.upper_hidden.isChecked() else None)
         name = Path(self.path).name if self.path else "Untitled"
         self.setWindowTitle(f"{name}[*] - Maurer")
         self.setWindowModified(self.history.unsaved)
@@ -109,9 +132,49 @@ class MainWindow(QMainWindow):
     def draw_wall(self, start, end):
         self.history.remember()
         self.plan.selected = None
-        walls.add_wall(self.history.project, start, end,
-                       self.wall_size["thickness"], self.wall_size["height"])
+        walls.add_wall(self.history.project, start, end, self.wall_size["thickness"],
+                       self.wall_size["height"], self.plan.level)
         self.refresh()
+
+    def draw_slab(self, start, end):
+        self.history.remember()
+        self.plan.selected = None
+        slabs.add(self.history.project, self.plan.level, start, end,
+                  self.plan.sizes["slab"]["thickness"])
+        self.refresh()
+
+    def choose_level(self, level_id):
+        self._commit()
+        self.plan.level = level_id
+        self.plan.selected = None
+        self.plan.cancel()
+        self.refresh()
+
+    def add_level(self):
+        self._commit()
+        self.history.remember()
+        self.choose_level(levels.add(self.history.project).id)
+
+    def remove_level(self):
+        self._commit()
+        reason = levels.remove_problem(self.history.project, self.plan.level)
+        if reason:
+            self.statusBar().showMessage(f"Not deleted. {reason}", 5000)
+            return
+        self.history.remember()
+        levels.remove(self.history.project, self.plan.level)
+        self.plan.cancel()
+        self.refresh()
+
+    def set_elevation(self, value):
+        self.history.remember()
+        levels.set_elevation(self.history.project, self.plan.level, value)
+        self.refresh()
+
+    def _commit(self):
+        """Apply whatever size is still being typed."""
+        self.properties.commit()
+        self.level_bar.commit()
 
     def place_opening(self, draft):
         project = self.history.project
@@ -126,7 +189,7 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def choose_tool(self, kind):
-        self.properties.commit()
+        self._commit()
         self.plan.tool = kind
         self.plan.selected = None
         self.plan.cancel()
@@ -145,6 +208,8 @@ class MainWindow(QMainWindow):
             self.properties.show_element(f"Selected {item.kind}", item.kind, vars(item))
         elif selected in project.walls:
             self.properties.show_element("Selected wall", "wall", vars(project.walls[selected]))
+        elif selected in project.slabs:
+            self.properties.show_element("Selected slab", "slab", vars(project.slabs[selected]))
         else:
             kind = self.plan.tool
             values = self.wall_size if kind == "wall" else self.plan.sizes[kind]
@@ -157,6 +222,8 @@ class MainWindow(QMainWindow):
             rules, reason = openings, openings.change_problem(project, selected, **change)
         elif selected in project.walls:
             rules, reason = walls, openings.wall_change_problem(project, selected, **change)
+        elif selected in project.slabs:
+            rules, reason = slabs, None
         else:
             values = self.wall_size if self.plan.tool == "wall" else self.plan.sizes[self.plan.tool]
             values[name] = value
@@ -168,6 +235,8 @@ class MainWindow(QMainWindow):
         self.history.remember()
         if rules is openings:
             openings.change(self.history.project, selected, **change)
+        elif rules is slabs:
+            slabs.change(self.history.project, selected, **change)
         else:
             walls.change_wall(self.history.project, selected, **change)
         self.refresh()
@@ -179,26 +248,28 @@ class MainWindow(QMainWindow):
         self.history.remember()
         if selected in project.openings:
             del self.history.project.openings[selected]
+        elif selected in project.slabs:
+            del self.history.project.slabs[selected]
         else:
             walls.remove_wall(self.history.project, selected)
         self.plan.cancel()
         self.refresh()
 
     def undo(self):
-        self.properties.commit()
+        self._commit()
         self.plan.cancel()
         self.history.undo()
         self.refresh()
 
     def redo(self):
-        self.properties.commit()
+        self._commit()
         self.plan.cancel()
         self.history.redo()
         self.refresh()
 
     def _may_discard(self) -> bool:
         """True when it is fine to throw the current project away."""
-        self.properties.commit()
+        self._commit()
         if not self.history.unsaved:
             return True
         answer = QMessageBox.question(
@@ -212,6 +283,7 @@ class MainWindow(QMainWindow):
         self.history = History(project)
         self.plan.history = self.view.history = self.history
         self.plan.selected = None
+        self.plan.level = levels.ordered(project)[0].id
         self.plan.cancel()
         self.path = path
         self.refresh()
@@ -235,11 +307,11 @@ class MainWindow(QMainWindow):
         self._replace(project, path)
 
     def save(self) -> bool:
-        self.properties.commit()
+        self._commit()
         return self._write(self.path) if self.path else self.save_as()
 
     def save_as(self) -> bool:
-        self.properties.commit()
+        self._commit()
         # The dialog adds the suffix itself, so it asks before replacing the real file.
         dialog = QFileDialog(self, "Save project", "", FILTER)
         dialog.setAcceptMode(QFileDialog.AcceptSave)
