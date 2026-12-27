@@ -10,6 +10,7 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ### Known limitations
 
+- Very sharp corners (under about 30°) and very short, thick walls are left overlapping.
 - A door or window placed at the very end of a wall reaches into the corner, where the other wall partly covers it.
 
 ### Fixed

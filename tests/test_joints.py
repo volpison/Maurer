@@ -45,6 +45,8 @@ CASES = {
     "uneven three": [((0, 0), (2, 0)), ((0, 0), (1.5, 1.5)), ((0, 0), (-1, 2))],
     "cross": [((0, 0), (2, 0)), ((0, 0), (0, 2)), ((0, 0), (-2, 0)), ((0, 0), (0, -2))],
     "against a wall": [((-2, 0), (2, 0)), ((0, 2), (0, 0))],
+    "two against a wall": [((-2, 0), (2, 0)), ((-1, 1), (0, 0)), ((1, 1), (0, 0))],
+    "both sides of a wall": [((-2, 0), (2, 0)), ((0, 1), (0, 0)), ((0, -1), (0, 0))],
 }
 
 
@@ -71,3 +73,26 @@ class JointTests(unittest.TestCase):
         self.assertIsNone(openings.add(project, openings.draft(project, first, "door", 0.45)))
         # The mitre has already taken a 0.1 by 0.1 triangle out of the doorway.
         self.assertAlmostEqual(whole - volume(project), (0.9 * 0.2 - 0.005) * 2.1, places=5)
+
+    def test_short_and_thick_walls_keep_a_proper_shape(self):
+        cases = {
+            "short corner": (0.6, [((0, 0), (0.25, 0)), ((0, 0), (0, 2))]),
+            "swallowed by a wall": (0.6, [((-2, 0), (2, 0)), ((0, 0.25), (0, 0))]),
+            "between two walls": (0.25, [((-1, 0), (1, 0)), ((-1, 0.25), (1, 0.25)),
+                                         ((0, 0), (0, 0.25))]),
+        }
+        for name, (thickness, lines) in cases.items():
+            with self.subTest(name):
+                for polygon in outlines(build(*lines, thickness=thickness)).values():
+                    x, y = polygon.T
+                    area = np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))
+                    self.assertGreater(area, 0.01)
+
+    def test_door_from_the_very_start_leaves_no_loose_face(self):
+        project = build(((0, 0), (2, 0)))
+        wall = next(iter(project.walls))
+        openings.add(project, openings.draft(project, wall, "door", 0.45))
+        mesh = project_mesh(project)
+        at_start = np.isclose(mesh[:, 0], 0) & np.isclose(np.abs(mesh[:, 3]), 1)
+        # Only the lintel above the door has a face at the start of the wall.
+        self.assertGreaterEqual(mesh[at_start, 2].min(), 2.1 - 1e-6)

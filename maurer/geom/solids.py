@@ -9,7 +9,7 @@ import numpy as np
 from maurer.core.model import Project, Wall
 from maurer.core.openings import in_wall
 from maurer.core.walls import length
-from maurer.geom.joints import outlines
+from maurer.geom.joints import clip, outlines
 
 
 def footprint(wall: Wall) -> np.ndarray:
@@ -27,17 +27,11 @@ def span(wall: Wall, left: float, right: float) -> Wall:
     return replace(wall, start=tuple(start + step * left), end=tuple(start + step * right))
 
 
-def _clip(polygon: np.ndarray, distance: np.ndarray) -> np.ndarray:
-    """The part of a polygon where distance (one value per corner) is not negative."""
-    kept = []
-    for i, point in enumerate(polygon):
-        j = (i + 1) % len(polygon)
-        if distance[i] >= 0:
-            kept.append(point)
-        if (distance[i] >= 0) != (distance[j] >= 0):
-            share = distance[i] / (distance[i] - distance[j])
-            kept.append(point + (polygon[j] - point) * share)
-    return np.array(kept).reshape(-1, 2)
+def _area(polygon: np.ndarray) -> float:
+    if len(polygon) < 3:
+        return 0.0
+    x, y = (polygon - polygon[0]).T
+    return float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) / 2
 
 
 def _triangles(polygon: np.ndarray) -> list:
@@ -105,10 +99,10 @@ def wall_mesh(wall: Wall, elevation: float, openings=(), outline=None) -> np.nda
     for left, right, bottom, top in pieces:
         polygon = outline
         if left is not None:
-            polygon = _clip(polygon, (polygon - start) @ step - left)
+            polygon = clip(polygon, (polygon - start) @ step - left)
         if right is not None and len(polygon):
-            polygon = _clip(polygon, right - (polygon - start) @ step)
-        if len(polygon) >= 3 and top - bottom > 1e-6:
+            polygon = clip(polygon, right - (polygon - start) @ step)
+        if _area(polygon) > 1e-9 and top - bottom > 1e-6:
             meshes.append(_prism(polygon, elevation + bottom, elevation + top))
     return np.vstack(meshes or [np.empty((0, 6))])
 

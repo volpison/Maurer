@@ -4,6 +4,9 @@
 
 Walls that share an end are mitred. A wall that ends on the middle of another
 one stops at its face. Walls that merely cross are left as they are.
+
+A cut never reaches half way along a wall, so that a short wall keeps a shape
+that can be drawn and selected. Where it would, that end is left as it was.
 """
 
 import numpy as np
@@ -28,15 +31,33 @@ def _meet(p, d, q, e) -> np.ndarray | None:
     return None if abs(turn) < _SAME else p + d * (_cross(q - p, e) / turn)
 
 
+def clip(polygon: np.ndarray, distance: np.ndarray) -> np.ndarray:
+    """The part of a polygon where distance (one value per corner) is not negative."""
+    kept = []
+    for i, point in enumerate(polygon):
+        j = (i + 1) % len(polygon)
+        if distance[i] >= 0:
+            kept.append(point)
+        if (distance[i] >= 0) != (distance[j] >= 0):
+            share = distance[i] / (distance[i] - distance[j])
+            kept.append(point + (polygon[j] - point) * share)
+    return np.array(kept).reshape(-1, 2)
+
+
 class _End:
     """One end of a wall, seen from that end looking along the wall."""
+
+    def room_for(self, corner) -> bool:
+        """Whether cutting back to this corner leaves more than the far half of the wall."""
+        return float(np.dot(corner - self.point, self.away)) < self.length / 2 - _SAME
 
     def __init__(self, wall: Wall, at_start: bool):
         here, there = (wall.start, wall.end) if at_start else (wall.end, wall.start)
         self.wall, self.at_start = wall, at_start
         self.point = np.array(here, float)
         along = np.array(there, float) - self.point
-        self.away = along / np.linalg.norm(along)
+        self.length = float(np.linalg.norm(along))
+        self.away = along / self.length
         self.half = wall.thickness / 2
         side = _left(self.away) * self.half
         self.left, self.right = self.point + side, self.point - side
@@ -48,14 +69,16 @@ def _mitre(group: list[_End]) -> None:
     for first, second in zip(group, group[1:] + group[:1], strict=True):
         corner = _meet(first.left, first.away, second.right, second.away)
         limit = _SPIKE * max(first.half, second.half)
-        if corner is not None and np.linalg.norm(corner - first.point) <= limit:
+        if (corner is not None and np.linalg.norm(corner - first.point) <= limit
+                and first.room_for(corner) and second.room_for(corner)):
             first.left = second.right = corner
     for end in group:
         end.node = len(group) > 2
 
 
-def _stop_at_face(end: _End, walls) -> None:
-    """Shorten a wall that ends on the middle of another, up to that wall's face."""
+def _faces(end: _End, walls) -> list[tuple[np.ndarray, np.ndarray]]:
+    """The faces (point, outward normal) of walls on whose middle this end lies."""
+    found = []
     for other in walls:
         if other.id == end.wall.id or other.level_id != end.wall.level_id:
             continue
@@ -65,20 +88,20 @@ def _stop_at_face(end: _End, walls) -> None:
         reach = float(np.dot(end.point - start, along))
         if not (_SAME < reach < size - _SAME) or abs(_cross(along, end.point - start)) > _SAME:
             continue
-        toward = 1.0 if np.dot(_left(along), end.away) > 0 else -1.0
-        face = start + _left(along) * toward * other.thickness / 2
-        left = _meet(end.left, end.away, face, along)
-        right = _meet(end.right, end.away, face, along)
-        limit = _SPIKE * max(end.half, other.thickness / 2)
-        if (left is not None and right is not None
-                and max(np.linalg.norm(left - end.point),
-                        np.linalg.norm(right - end.point)) <= limit):
-            end.left, end.right = left, right
-            return
+        lean = float(np.dot(_left(along), end.away))
+        if abs(lean) < _SAME:  # running along the other wall
+            continue
+        normal = _left(along) * np.sign(lean)
+        face = end.point + normal * other.thickness / 2
+        side = _left(end.away) * end.half
+        cuts = [_meet(end.point + offset, end.away, face, along) for offset in (side, -side)]
+        if all(cut is not None and end.room_for(cut) for cut in cuts):
+            found.append((face, normal))
+    return found
 
 
 def outlines(project: Project) -> dict[int, np.ndarray]:
-    """Counter-clockwise plan polygons, shape (4 to 6, 2), by wall ID."""
+    """Counter-clockwise plan polygons, shape (corners, 2), by wall ID."""
     walls = list(project.walls.values())
     ends = {(w.id, at_start): _End(w, at_start) for w in walls for at_start in (True, False)}
     groups: dict[tuple, list[_End]] = {}
@@ -88,8 +111,6 @@ def outlines(project: Project) -> dict[int, np.ndarray]:
     for group in groups.values():
         if len(group) > 1:
             _mitre(group)
-        else:
-            _stop_at_face(group[0], walls)
 
     result = {}
     for wall in walls:
@@ -99,5 +120,10 @@ def outlines(project: Project) -> dict[int, np.ndarray]:
         points += [end.point] if end.node else []
         points += [end.right, start.left]
         points += [start.point] if start.node else []
-        result[wall.id] = np.array(points)
+        polygon = np.array(points)
+        # Cut after mitring, so that several walls may end on the same spot.
+        for each in (start, end):
+            for face, normal in _faces(each, walls):
+                polygon = clip(polygon, (polygon - face) @ normal)
+        result[wall.id] = polygon
     return result
