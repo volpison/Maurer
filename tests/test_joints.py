@@ -7,7 +7,7 @@ import numpy as np
 from maurer.core import openings, walls
 from maurer.core.model import Project
 from maurer.geom.joints import outlines
-from maurer.geom.solids import project_mesh
+from maurer.geom.solids import _prism, project_mesh
 
 
 def build(*lines, thickness=0.2):
@@ -96,3 +96,13 @@ class JointTests(unittest.TestCase):
         at_start = np.isclose(mesh[:, 0], 0) & np.isclose(np.abs(mesh[:, 3]), 1)
         # Only the lintel above the door has a face at the start of the wall.
         self.assertGreaterEqual(mesh[at_start, 2].min(), 2.1 - 1e-6)
+
+    def test_caps_cover_an_outline_that_touches_itself(self):
+        outline = np.array([(2, -0.3), (2.1, -0.3), (2, 0), (2.1, 0.3), (2, 0.3)])
+        mesh = _prism(outline, 0.0, 1.0)
+        top = mesh[mesh[:, 5] == 1]
+        a, b, c = top[0::3, :2], top[1::3, :2], top[2::3, :2]
+        u, v = b - a, c - a
+        areas = (u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) / 2
+        self.assertTrue(np.all(areas > 0))
+        self.assertAlmostEqual(float(areas.sum()), 0.03)

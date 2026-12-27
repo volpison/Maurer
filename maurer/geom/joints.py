@@ -76,20 +76,33 @@ def _mitre(group: list[_End]) -> None:
         end.node = len(group) > 2
 
 
-def _faces(end: _End, walls) -> list[tuple[np.ndarray, np.ndarray]]:
-    """The faces (point, outward normal) of walls on whose middle this end lies."""
+class _Hosts:
+    """The centre lines of all walls as arrays, to search them all at once."""
+
+    def __init__(self, walls):
+        self.walls = walls
+        self.level = np.array([w.level_id for w in walls])
+        self.start = np.array([w.start for w in walls], float).reshape(-1, 2)
+        line = np.array([w.end for w in walls], float).reshape(-1, 2) - self.start
+        self.size = np.linalg.norm(line, axis=1)
+        self.along = line / self.size[:, None]
+
+    def under(self, end: _End) -> np.ndarray:
+        """Indices of the walls on whose middle this end lies."""
+        offset = end.point - self.start
+        reach = (offset * self.along).sum(axis=1)
+        aside = self.along[:, 0] * offset[:, 1] - self.along[:, 1] * offset[:, 0]
+        return np.flatnonzero((self.level == end.wall.level_id) & (reach > _SAME)
+                              & (reach < self.size - _SAME) & (np.abs(aside) <= _SAME))
+
+
+def _faces(end: _End, hosts: _Hosts) -> list[tuple[np.ndarray, np.ndarray]]:
+    """The faces (point, outward normal) that this end has to stop at."""
     found = []
-    for other in walls:
-        if other.id == end.wall.id or other.level_id != end.wall.level_id:
-            continue
-        start, stop = np.array(other.start, float), np.array(other.end, float)
-        size = np.linalg.norm(stop - start)
-        along = (stop - start) / size
-        reach = float(np.dot(end.point - start, along))
-        if not (_SAME < reach < size - _SAME) or abs(_cross(along, end.point - start)) > _SAME:
-            continue
+    for i in hosts.under(end):
+        other, along = hosts.walls[i], hosts.along[i]
         lean = float(np.dot(_left(along), end.away))
-        if abs(lean) < _SAME:  # running along the other wall
+        if other.id == end.wall.id or abs(lean) < _SAME:  # running along the other wall
             continue
         normal = _left(along) * np.sign(lean)
         face = end.point + normal * other.thickness / 2
@@ -112,6 +125,7 @@ def outlines(project: Project) -> dict[int, np.ndarray]:
         if len(group) > 1:
             _mitre(group)
 
+    hosts = _Hosts(walls)
     result = {}
     for wall in walls:
         start, end = ends[wall.id, True], ends[wall.id, False]
@@ -123,7 +137,7 @@ def outlines(project: Project) -> dict[int, np.ndarray]:
         polygon = np.array(points)
         # Cut after mitring, so that several walls may end on the same spot.
         for each in (start, end):
-            for face, normal in _faces(each, walls):
+            for face, normal in _faces(each, hosts):
                 polygon = clip(polygon, (polygon - face) @ normal)
         result[wall.id] = polygon
     return result

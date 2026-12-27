@@ -34,26 +34,45 @@ def _area(polygon: np.ndarray) -> float:
     return float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) / 2
 
 
+def _turn(a, b, c) -> float:
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _lobes(points: list) -> list[list]:
+    """Split a polygon wherever a corner touches one of its edges from inside."""
+    count = len(points)
+    for i in range(count):
+        ring = points[i:] + points[:i]
+        here = ring[0]
+        for k in range(1, count - 1):
+            a, b = ring[k], ring[k + 1]
+            between = float(np.dot(here - a, here - b)) < -1e-12
+            if between and abs(_turn(a, b, here)) < 1e-12:
+                return _lobes(ring[:k + 1]) + _lobes([here, *ring[k + 1:]])
+    return [points]
+
+
 def _triangles(polygon: np.ndarray) -> list:
     """Cut a counter-clockwise polygon, convex or not, into triangles (ear clipping)."""
-    def turn(a, b, c):
-        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-
-    left, found = list(polygon), []
-    while len(left) >= 3:
-        for i in range(len(left)):
-            a, b, c = left[i - 1], left[i], left[(i + 1) % len(left)]
-            others = (p for p in left if p is not a and p is not b and p is not c)
-            if abs(turn(a, b, c)) < 1e-12:  # a straight or repeated corner
-                del left[i]
+    found = []
+    for left in _lobes(list(polygon)):
+        while len(left) >= 3:
+            for i in range(len(left)):
+                a, b, c = left[i - 1], left[i], left[(i + 1) % len(left)]
+                if abs(_turn(a, b, c)) < 1e-12:  # a straight or repeated corner
+                    del left[i]
+                    break
+                # A corner on the new edge blocks the ear as much as one inside it.
+                others = (p for p in left
+                          if not any(np.allclose(p, q, atol=1e-9, rtol=0) for q in (a, b, c)))
+                if _turn(a, b, c) > 0 and not any(
+                        min(_turn(a, b, p), _turn(b, c, p), _turn(c, a, p)) > -1e-12
+                        for p in others):
+                    found.append((a, b, c))
+                    del left[i]
+                    break
+            else:
                 break
-            if turn(a, b, c) > 0 and not any(
-                    min(turn(a, b, p), turn(b, c, p), turn(c, a, p)) > 0 for p in others):
-                found.append((a, b, c))
-                del left[i]
-                break
-        else:
-            break
     return found
 
 
