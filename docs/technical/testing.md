@@ -4,6 +4,7 @@
 pip install -r requirements.txt
 python -m unittest discover -s tests
 python smoke_test_qt.py
+python smoke_test_autosave.py
 node scripts/check-docs.mjs
 node scripts/check-headers.mjs
 ```

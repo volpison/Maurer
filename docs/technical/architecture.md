@@ -7,6 +7,7 @@
 | `maurer/storage/` | Project files | `core` |
 | `maurer/ui/` | Qt windows and views | All of the above |
 
+- While there are unsaved changes, `ui/autosave.py` keeps a recovery copy in the user's application data folder, locked by the window that owns it.
 - Elements refer to each other by ID (`Wall.level_id`), which maps directly to Rust.
 - `Level`, `Wall`, `Opening` and `Slab` are frozen. A change makes a new object, so undo only copies dictionaries. This is shallow: undo snapshots share the elements, so never change an `extra` dictionary, or anything inside it, in place.
 - Geometry is derived from the data and never saved.

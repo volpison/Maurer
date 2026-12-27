@@ -30,6 +30,10 @@ class History:
     def mark_saved(self) -> None:
         self._saved = self.project.copy()
 
+    def mark_unsaved(self) -> None:
+        """For work that exists in no file of the user's, such as a restored copy."""
+        self._saved = None
+
     @property
     def unsaved(self) -> bool:
         return self.project != self._saved

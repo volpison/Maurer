@@ -18,7 +18,8 @@ from PySide6.QtWidgets import (
 from maurer.core import levels, openings, slabs, walls
 from maurer.core.history import History
 from maurer.core.model import Project
-from maurer.storage import project_file
+from maurer.storage import project_file, recovery
+from maurer.ui.autosave import Autosave
 from maurer.ui.level_bar import LevelBar
 from maurer.ui.plan_view import PlanView
 from maurer.ui.properties_bar import PropertiesBar
@@ -27,9 +28,24 @@ from maurer.ui.view3d import View3D
 FILTER = "Maurer project (*.maurer)"
 
 
+def _saved_since(original: str | None, copy: Path) -> bool:
+    """Whether the project file may hold work newer than the recovery copy."""
+    if original is None:
+        return False
+    try:
+        # Some drives (FAT) keep times in 2 s steps, so a close call counts as newer.
+        return Path(original).stat().st_mtime > copy.stat().st_mtime - 2
+    except FileNotFoundError:
+        return False
+    except OSError:  # it is there but cannot be checked, so do not aim Save at it
+        return True
+
+
 class MainWindow(QMainWindow):
-    def __init__(self):
+    def __init__(self, recovery_folder=None):
         super().__init__()
+        self.autosave = Autosave(recovery_folder)
+        self.autosave.failed.connect(lambda text: self.statusBar().showMessage(text, 10000))
         self.history = History(Project())
         self.path = None
         self.plan = PlanView(self.history)
@@ -125,6 +141,7 @@ class MainWindow(QMainWindow):
         name = Path(self.path).name if self.path else "Untitled"
         self.setWindowTitle(f"{name}[*] - Maurer")
         self.setWindowModified(self.history.unsaved)
+        self.autosave.changed(self.history, self.path)
         self._show_properties()
         self.plan.update()
         self.view.refresh()
@@ -280,6 +297,7 @@ class MainWindow(QMainWindow):
         return answer == QMessageBox.Discard
 
     def _replace(self, project, path):
+        self.autosave.discard()
         self.history = History(project)
         self.plan.history = self.view.history = self.history
         self.plan.selected = None
@@ -288,6 +306,56 @@ class MainWindow(QMainWindow):
         self.path = path
         self.refresh()
         self.view.frame_all()
+
+    def offer_recovery(self):
+        """Offer the newest work left behind by a Maurer that did not close properly."""
+        for copy, lock in self.autosave.left_behind():
+            try:
+                project, original = recovery.read(copy)
+            except project_file.ProjectFileError as error:
+                if not isinstance(error, recovery.KeepCopyError):
+                    try:  # kept, but not asked about again
+                        copy.replace(copy.with_suffix(".damaged"))
+                    except OSError:
+                        pass  # it stays, and is reported again next time
+                lock.unlock()
+                QMessageBox.warning(self, "Could not restore", str(error))
+                continue
+            newer = _saved_since(original, copy)
+            answer = self._ask_recovery(original, newer)
+            if answer == QMessageBox.Yes:
+                # Never aim Save at a file that has moved on since these changes.
+                # Checked again: another Maurer may have saved it while the question was open.
+                if not newer and _saved_since(original, copy):
+                    newer = True
+                    self.statusBar().showMessage(
+                        "The file changed meanwhile: restored as an untitled project.", 10000)
+                self._replace(project, None if newer else original)
+                self.history.mark_unsaved()
+                self.autosave.adopt(copy, lock, project, original)
+                self.refresh()
+                self.autosave.flush()  # if now untitled, the copy must say so too
+                return
+            if answer == QMessageBox.Discard:
+                self.autosave.remove(copy)
+            lock.unlock()
+            if answer == QMessageBox.Cancel:
+                return
+
+    def _ask_recovery(self, original, newer):
+        name = Path(original).name if original else "an untitled project"
+        text = (f"Maurer did not close properly and {name} has unsaved changes. "
+                "Restore them? Nothing is written over your file until you save.")
+        if newer:
+            text += ("\n\nThe file was saved again after these changes were made, or cannot be "
+                     "checked, so they will open as an untitled project.")
+        box = QMessageBox(QMessageBox.Question, "Restore unsaved work", text,
+                          QMessageBox.Yes | QMessageBox.Discard | QMessageBox.Cancel, self)
+        box.button(QMessageBox.Yes).setText("Restore")
+        box.button(QMessageBox.Cancel).setText("Ask later")
+        box.setDefaultButton(QMessageBox.Yes)
+        box.setEscapeButton(QMessageBox.Cancel)
+        return box.exec()
 
     def new(self):
         if self._may_discard():
@@ -333,6 +401,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         if self._may_discard():
+            self.autosave.discard()
             event.accept()
         else:
             event.ignore()

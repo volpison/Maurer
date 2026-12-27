@@ -4,6 +4,10 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- Autosave: unsaved work is kept in a recovery copy and offered back after a crash.
+
 ### Changed
 
 - Slab corners also snap to the faces of walls, so a floor or roof can sit flush with the outside.
