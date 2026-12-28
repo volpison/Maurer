@@ -4,6 +4,8 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 ### Added
 
 - **View → Sun and shadows** shows where the sun is on any date and time, with its shadows in the 3D view.
