@@ -200,10 +200,13 @@ def _mark_of(data: bytes) -> str:
 
 
 def mark(path) -> str | None:
-    """The mark of what the file holds now; None when there is no file to read."""
+    """The mark of what the file holds now; None when there is no file.
+
+    Raises OSError when there is one that cannot be read.
+    """
     try:
         return _mark_of(Path(path).read_bytes())
-    except OSError:
+    except FileNotFoundError:
         return None
 
 

@@ -5,6 +5,7 @@
     python smoke_test_qt.py [screenshot.png]
 """
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -151,5 +152,24 @@ with tempfile.TemporaryDirectory() as folder:
         assert window.save(), "not saved over"
     with patch.object(window, "_ask_overwrite") as asked:
         assert window.save() and not asked.called, "asked again after saving"
+
+        # The same file under another spelling, one that cannot be read, and an unknown past.
+        other = Path(folder) / "link.maurer"
+        os.link(target, other)
+        target.write_bytes(target.read_bytes() + b"\n")
+        assert window._doubt_about(str(other)), "another name for the file was not checked"
+        with patch.object(project_file, "mark", side_effect=PermissionError):
+            assert "cannot tell" in window._doubt_about(str(target)), "unreadable file passed"
+        window.mark = None
+        assert "cannot tell" in window._doubt_about(str(target)), "unknown past passed"
+
+# The real dialog: Cancel is the default and what Esc does.
+shown = []
+with patch.object(QMessageBox, "exec", lambda box: shown.append(box) or QMessageBox.Cancel):
+    window._ask_overwrite("It changed.")
+box = shown[0]
+assert box.defaultButton() is box.escapeButton() is box.button(QMessageBox.Cancel)
+assert box.button(QMessageBox.Save).text() == "Save over it"
+assert box.button(QMessageBox.SaveAll).text() == "Save as…"
 
 print("smoke test passed")

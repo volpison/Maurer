@@ -110,9 +110,9 @@ class Autosave(QObject):
                 else:
                     lock.unlock()
 
-    def adopt(self, path: Path, lock: QLockFile, project, original: str | None,
-              mark: str | None = None) -> None:
+    def adopt(self, path: Path, lock: QLockFile, project, original: str | None) -> None:
         """Carry on with a restored copy, so it stays until the work is saved."""
         self.discard()
         self.path, self._held = path, lock
-        self._written = (project.copy(), original, mark)  # not rewritten until something changes
+        # What the copy holds, which may lack a mark: it is rewritten only when that differs.
+        self._written = (project.copy(), original, recovery.original_mark(path))
