@@ -205,6 +205,7 @@ class MainWindow(QMainWindow):
         site = self.history.project.site
         if site is None:
             return
+        self.autosave.flush()  # copy unsaved work before a calculation that may take long
         dialog = SunlightDialog(self.history.project, site, self.sun_bar.moment().date(), self)
         if dialog.cancelled:
             dialog.deleteLater()

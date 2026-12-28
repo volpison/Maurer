@@ -62,6 +62,7 @@ def _study(project, site, seen, days, parent):
     progress.setWindowTitle("Sunlight through windows")
     progress.setWindowModality(Qt.WindowModal)  # keeps the project still while it works
     progress.setMinimumDuration(500)  # quick studies show no bar at all
+    progress.setAutoReset(False)  # a reset at the last step would forget a Cancel click
 
     def keep_going(done, total):
         progress.setMaximum(total)

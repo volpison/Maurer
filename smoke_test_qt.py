@@ -8,10 +8,11 @@
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QProgressDialog
 
@@ -214,6 +215,26 @@ with (patch.object(QProgressDialog, "wasCanceled", return_value=True),
       patch.object(SunlightDialog, "exec") as opened):
     window.sunlight_report()
 assert not opened.called, "a cancelled study still opened the table"
+
+
+
+# A Cancel click that arrives during the very last progress step still counts.
+def slow_study(*args):
+    keep_going = args[-1]
+    keep_going(0, 2)
+    time.sleep(0.7)  # long enough for the progress bar to show
+    keep_going(1, 2)
+    bar = next(w for w in app.topLevelWidgets()
+               if isinstance(w, QProgressDialog) and w.isVisible())
+    QTimer.singleShot(0, bar.cancel)
+    nothing = [[sunlight.Sunlight(0, 0)] * len(args[3]) for _window in args[2]]
+    return nothing if keep_going(2, 2) else None
+
+
+with (patch.object(sunlight, "study", slow_study),
+      patch.object(SunlightDialog, "exec") as opened):
+    window.sunlight_report()
+assert not opened.called, "the last Cancel click was lost"
 
 # A file changed elsewhere is not written over without asking.
 with tempfile.TemporaryDirectory() as folder:
