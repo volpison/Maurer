@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Nick Volpison (aka Nelson Volpiano Neto) and contributors
 # SPDX-License-Identifier: MIT
-"""The 2D plan: draw walls and slabs, place doors and windows, select, pan and zoom."""
+"""The 2D plan: draw walls and slabs, place doors and windows, name rooms, pan and zoom."""
 
 from math import ceil, dist, floor
 
@@ -8,7 +8,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QWidget
 
-from maurer.core import levels, openings, rooms, slabs, walls
+from maurer.core import levels, openings, room_names, rooms, slabs, walls
 from maurer.geom.joints import outlines
 from maurer.ui import symbols
 
@@ -20,6 +20,7 @@ EMPTY_HINTS = {
             "Drag for a rectangle. Backspace removes a corner; right-click or Esc cancels.",
     "door": _NEEDS_WALL,
     "window": _NEEDS_WALL,
+    "room": "Choose Wall and close off a space first: names go inside rooms.",
 }
 
 
@@ -28,16 +29,18 @@ class PlanView(QWidget):
     picked = Signal(object)  # element ID or None
     opening_placed = Signal(object)  # draft Opening
     slab_drawn = Signal(object)  # outline
-    refused = Signal(str)  # why a corner or slab was not accepted
+    refused = Signal(str)  # why a click was not accepted
+    name_asked = Signal(object, object)  # room, clicked spot
 
     def __init__(self, history):
         super().__init__()
         self.history = history
         self.selected = None
         self.level = 1  # the level being edited
-        self.tool = "wall"  # or "door", "window", "slab"
+        self.tool = "wall"  # or "door", "window", "slab", "room"
         self.sizes = {kind: dict(size) for kind, size in openings.DEFAULTS.items()}
         self.sizes["slab"] = {"thickness": slabs.THICKNESS}
+        self.sizes["room"] = {}
         self._pointer = None
         self._joined = ((), {})  # the walls last joined, and their outlines
         self._rooms = ((), {})  # the walls last searched, and the rooms of each level
@@ -115,16 +118,28 @@ class PlanView(QWidget):
                 path.closeSubpath()
             painter.drawPath(path)
 
-    def _paint_room_areas(self, painter):
+    def _paint_room_labels(self, painter):
         painter.setPen(QColor("#3f6b35"))
+        metrics = painter.fontMetrics()
+        line = metrics.height()
         for room in self.rooms().get(self.level, ()):
-            text = f"{room.area:.2f} m²"
-            metrics = painter.fontMetrics()
-            width, height = metrics.horizontalAdvance(text), metrics.ascent()
-            if not rooms.fits(room, width / self.scale, height / self.scale):
-                continue  # too small on screen; zooming in shows it
-            at = self.to_screen(room.label)
-            painter.drawText(QRectF(at.x() - 60, at.y() - 10, 120, 20), Qt.AlignCenter, text)
+            area = f"{room.area:.2f} m²"
+            named = room_names.inside(self.history.project, self.level, room)
+            # The most that fits: name and area, else the name, else the area.
+            choices = [[named[0].name, area], [named[0].name], [area]] if named else [[area]]
+            for lines in choices:
+                width = max(metrics.horizontalAdvance(text) for text in lines)
+                height = metrics.ascent() + line * (len(lines) - 1)
+                if rooms.fits(room, width / self.scale, height / self.scale):
+                    at = self.to_screen(room.label)
+                    painter.drawText(
+                        QRectF(at.x() - width, at.y() - line, 2 * width, 2 * line),
+                        Qt.AlignCenter, "\n".join(lines))
+                    break  # when nothing fits, zooming in shows it
+
+    def room_at(self, point):
+        here = self.rooms().get(self.level, ())
+        return next((room for room in here if rooms.contains(room, point)), None)
 
     def cancel(self):
         self.start = self._pressed = None
@@ -152,6 +167,13 @@ class PlanView(QWidget):
             if draft is not None:
                 self.opening_placed.emit(draft)
             self.update()
+        elif event.button() == Qt.LeftButton and self.tool == "room":
+            point = self.to_plan(position)
+            room = self.room_at(point)
+            if room is None:
+                self.refused.emit("Click inside a room: a space that walls close off.")
+            else:
+                self.name_asked.emit(room, point)
         elif event.button() == Qt.LeftButton and self.tool == "slab":
             self._add_corner(position)
         elif event.button() == Qt.LeftButton:
@@ -301,7 +323,7 @@ class PlanView(QWidget):
         for opening in self._openings_here():
             symbols.paint(painter, self.to_screen, project.walls[opening.wall_id], opening,
                           "#d9822b" if opening.id == self.selected else "#4a5560")
-        self._paint_room_areas(painter)
+        self._paint_room_labels(painter)
         self._paint_preview(painter)
         slab_here = any(s.level_id == self.level for s in project.slabs.values())
         if not (self._walls_here() or slab_here or self.corners) and self.start is None:
@@ -321,7 +343,7 @@ class PlanView(QWidget):
             painter.drawLine(QPointF(0, y), QPointF(self.width(), y))
 
     def _paint_preview(self, painter):
-        if self.hover is None:
+        if self.hover is None or self.tool == "room":
             return
         if self.tool in openings.DEFAULTS:
             self._paint_opening_preview(painter)

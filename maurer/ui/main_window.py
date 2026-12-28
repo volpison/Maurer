@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog,
+    QInputDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
@@ -15,7 +16,7 @@ from PySide6.QtWidgets import (
     QToolBar,
 )
 
-from maurer.core import levels, openings, slabs, walls
+from maurer.core import levels, openings, room_names, slabs, walls
 from maurer.core.history import History
 from maurer.core.model import Project
 from maurer.storage import project_file, recovery
@@ -66,6 +67,7 @@ class MainWindow(QMainWindow):
         self.plan.opening_placed.connect(self.place_opening)
         self.properties.changed.connect(self.set_property)
         self.plan.slab_drawn.connect(self.draw_slab)
+        self.plan.name_asked.connect(self.name_room)
         self.plan.refused.connect(lambda text: self.statusBar().showMessage(text, 5000))
         self.level_bar.chosen.connect(self.choose_level)
         self.level_bar.add_asked.connect(self.add_level)
@@ -104,8 +106,9 @@ class MainWindow(QMainWindow):
         bar.addSeparator()
         tools = QActionGroup(self)
         insert = menu.addMenu("Insert")
-        for number, kind in enumerate(("wall", "door", "window", "slab"), 1):
-            action = QAction(kind.title(), self, checkable=True, checked=kind == "wall")
+        for number, kind in enumerate(("wall", "door", "window", "slab", "room"), 1):
+            title = "Room name" if kind == "room" else kind.title()
+            action = QAction(title, self, checkable=True, checked=kind == "wall")
             action.setShortcut(QKeySequence(str(number)))
             action.triggered.connect(lambda _checked=False, k=kind: self.choose_tool(k))
             tools.addAction(action)
@@ -161,6 +164,18 @@ class MainWindow(QMainWindow):
         self.plan.selected = None
         slabs.add(self.history.project, self.plan.level, outline,
                   self.plan.sizes["slab"]["thickness"])
+        self.refresh()
+
+    def name_room(self, room, at):
+        found = room_names.inside(self.history.project, self.plan.level, room)
+        old = found[0].name if found else ""
+        name, accepted = QInputDialog.getText(
+            self, "Room name", "Name of this room (leave empty to remove it):", text=old)
+        name = name.strip()[:room_names.MAX_LENGTH]
+        if not accepted or name == old:
+            return
+        self.history.remember()
+        room_names.give(self.history.project, self.plan.level, room, at, name)
         self.refresh()
 
     def choose_level(self, level_id):
@@ -233,7 +248,8 @@ class MainWindow(QMainWindow):
         else:
             kind = self.plan.tool
             values = self.wall_size if kind == "wall" else self.plan.sizes[kind]
-            self.properties.show_element(f"New {kind}", kind, values)
+            title = "Click in a room" if kind == "room" else f"New {kind}"
+            self.properties.show_element(title, kind, values)
 
     def set_property(self, name, value):
         project, selected = self.history.project, self.plan.selected

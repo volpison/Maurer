@@ -216,6 +216,11 @@ def _clear(inner, centre, halves) -> bool:
     return True
 
 
+def contains(room: Room, point) -> bool:
+    """True when the point is on the floor of the room."""
+    return _inside(point, [room.outline, *room.holes])
+
+
 def fits(room: Room, width: float, height: float) -> bool:
     """True when a box this size, centred on the label, is all floor."""
     x, y = room.label

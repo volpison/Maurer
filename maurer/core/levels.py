@@ -48,6 +48,8 @@ def remove_problem(project: Project, level_id: int) -> str | None:
 
 def remove(project: Project, level_id: int) -> None:
     del project.levels[level_id]
+    for name in [n for n in project.room_names.values() if n.level_id == level_id]:
+        del project.room_names[name.id]
 
 
 def set_elevation(project: Project, level_id: int, elevation: float) -> None:

@@ -8,10 +8,11 @@
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QInputDialog
 
 from maurer.storage import project_file
 from maurer.ui.main_window import MainWindow
@@ -65,6 +66,15 @@ spin.selectAll()
 QTest.keyClicks(spin, "1.10")
 window.choose_tool("wall")
 assert window.history.project.openings[selected].width == 1.1, "typed size lost on tool change"
+# Naming the room: a click inside asks for the name, one Undo takes it back.
+window.choose_tool("room")
+with patch.object(QInputDialog, "getText", return_value=("Kitchen", True)):
+    position = window.plan.to_screen((2, 2)).toPoint()
+    QTest.mouseClick(window.plan, Qt.LeftButton, Qt.NoModifier, position)
+assert [n.name for n in window.history.project.room_names.values()] == ["Kitchen"], "not named"
+window.undo()
+assert not window.history.project.room_names, "name not undone"
+window.redo()
 # A floor on the ground level, then a second level with a wall and a roof on top.
 def click(point, button=Qt.LeftButton):
     QTest.mouseClick(window.plan, button, Qt.NoModifier, window.plan.to_screen(point).toPoint())

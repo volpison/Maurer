@@ -4,6 +4,11 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- Room names: choose **Room name** and click inside a room.
+- Projects from 0.4 open as before. The first save over one keeps a copy ending in `.v4.bak`.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

@@ -2,9 +2,8 @@
 
 ## Next
 
-1. Room names
-2. Warn when the file changed on disk since it was opened
-3. North direction and sun study
+1. Warn when the file changed on disk since it was opened
+2. North direction and sun study
 
 ## Later
 
