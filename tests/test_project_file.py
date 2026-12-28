@@ -8,7 +8,7 @@ from unittest import mock
 
 from maurer.core import openings, walls
 from maurer.core.model import Project
-from maurer.storage import project_file
+from maurer.storage import project_file, recovery
 from maurer.storage.project_file import ProjectFileError
 
 
@@ -124,3 +124,23 @@ class ProjectFileTests(unittest.TestCase):
             project_file.save(self.project, path)
             project_file.save(self.project, path)
             self.assertEqual(project_file.load(path), self.project)
+
+
+class MarkTests(unittest.TestCase):
+    def test_a_mark_changes_only_with_the_content(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "house.maurer"
+            self.assertIsNone(project_file.mark(path))
+            written = project_file.save(Project(), path)
+            self.assertEqual(project_file.mark(path), written)
+            self.assertEqual(project_file.load_marked(path)[1], written)
+            path.write_bytes(path.read_bytes() + b"\\n")
+            self.assertNotEqual(project_file.mark(path), written)
+
+    def test_a_recovery_copy_remembers_the_mark_of_its_original(self):
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / "a.recovery"
+            recovery.write(copy, Project(), "house.maurer", "abc")
+            self.assertEqual(recovery.original_mark(copy), "abc")
+            copy.write_text("{}", encoding="utf-8")
+            self.assertIsNone(recovery.original_mark(copy))

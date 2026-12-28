@@ -2,8 +2,7 @@
 
 ## Next
 
-1. Warn when the file changed on disk since it was opened
-2. North direction and sun study
+1. North direction and sun study
 
 ## Later
 

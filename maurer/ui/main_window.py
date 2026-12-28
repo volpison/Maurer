@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """The main window: plan on the left, 3D on the right."""
 
+import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -42,6 +43,21 @@ def _saved_since(original: str | None, copy: Path) -> bool:
         return True
 
 
+def _same_file(first, second) -> bool:
+    """True when both names lead to one file, however they are spelled."""
+    try:
+        return os.path.samefile(first, second)
+    except OSError:  # one is not there to compare
+        return Path(first) == Path(second)
+
+
+def _mark_if_readable(path) -> str | None:
+    try:
+        return project_file.mark(path)
+    except OSError:
+        return None  # unknown, so saving will ask
+
+
 class MainWindow(QMainWindow):
     def __init__(self, recovery_folder=None):
         super().__init__()
@@ -49,6 +65,7 @@ class MainWindow(QMainWindow):
         self.autosave.failed.connect(lambda text: self.statusBar().showMessage(text, 10000))
         self.history = History(Project())
         self.path = None
+        self.mark = None  # of the file as it was last read or written here
         self.plan = PlanView(self.history)
         self.view = create_view(self.history)
         self.wall_size = {"thickness": 0.15, "height": 2.80}
@@ -147,7 +164,7 @@ class MainWindow(QMainWindow):
         name = Path(self.path).name if self.path else "Untitled"
         self.setWindowTitle(f"{name}[*] - Maurer")
         self.setWindowModified(self.history.unsaved)
-        self.autosave.changed(self.history, self.path)
+        self.autosave.changed(self.history, self.path, self.mark)
         self._show_properties()
         self.plan.update()
         self.view.refresh()
@@ -315,14 +332,14 @@ class MainWindow(QMainWindow):
             return self.save()
         return answer == QMessageBox.Discard
 
-    def _replace(self, project, path):
+    def _replace(self, project, path, mark=None):
         self.autosave.discard()
         self.history = History(project)
         self.plan.history = self.view.history = self.history
         self.plan.selected = None
         self.plan.level = levels.ordered(project)[0].id
         self.plan.cancel()
-        self.path = path
+        self.path, self.mark = path, mark
         self.refresh()
         self.view.frame_all()
 
@@ -349,7 +366,10 @@ class MainWindow(QMainWindow):
                     newer = True
                     self.statusBar().showMessage(
                         "The file changed meanwhile: restored as an untitled project.", 10000)
-                self._replace(project, None if newer else original)
+                based_on = None
+                if not newer and original:
+                    based_on = recovery.original_mark(copy) or _mark_if_readable(original)
+                self._replace(project, None if newer else original, based_on)
                 self.history.mark_unsaved()
                 self.autosave.adopt(copy, lock, project, original)
                 self.refresh()
@@ -387,11 +407,11 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            project = project_file.load(path)
+            project, mark = project_file.load_marked(path)
         except project_file.ProjectFileError as error:
             QMessageBox.warning(self, "Could not open", str(error))
             return
-        self._replace(project, path)
+        self._replace(project, path, mark)
 
     def save(self) -> bool:
         self._commit()
@@ -407,13 +427,49 @@ class MainWindow(QMainWindow):
             return False
         return self._write(dialog.selectedFiles()[0])
 
-    def _write(self, path) -> bool:
+    def _doubt_about(self, path) -> str | None:
+        """Why saving here might write over changes this window has never seen."""
+        if self.path is None or not _same_file(path, self.path):
+            return None
+        name = Path(path).name
+        unsure = f"Maurer cannot tell whether {name} was changed by another program or window."
         try:
-            project_file.save(self.history.project, path)
+            found = project_file.mark(path)
+        except OSError:
+            return unsure
+        if found is None or found == self.mark:
+            return None
+        if self.mark is None:  # restored work that does not say what it was based on
+            return unsure
+        return (f"{name} was changed by another program or window since you opened "
+                "or saved it here.")
+
+    def _ask_overwrite(self, doubt):
+        box = QMessageBox(
+            QMessageBox.Warning, "File changed on disk",
+            f"{doubt} Saving over it removes any such changes from the file; they "
+            "stay in the .bak copy only until the next save.",
+            QMessageBox.Save | QMessageBox.SaveAll | QMessageBox.Cancel, self)
+        box.button(QMessageBox.Save).setText("Save over it")
+        box.button(QMessageBox.SaveAll).setText("Save as…")
+        box.setDefaultButton(QMessageBox.Cancel)
+        box.setEscapeButton(QMessageBox.Cancel)
+        return box.exec()
+
+    def _write(self, path) -> bool:
+        doubt = self._doubt_about(path)
+        if doubt:
+            answer = self._ask_overwrite(doubt)
+            if answer == QMessageBox.SaveAll:
+                return self.save_as()
+            if answer != QMessageBox.Save:
+                return False
+        try:
+            mark = project_file.save(self.history.project, path)
         except project_file.ProjectFileError as error:
             QMessageBox.warning(self, "Could not save", str(error))
             return False
-        self.path = path
+        self.path, self.mark = path, mark
         self.history.mark_saved()
         self.refresh()
         return True

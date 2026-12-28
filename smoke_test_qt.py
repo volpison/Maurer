@@ -5,6 +5,7 @@
     python smoke_test_qt.py [screenshot.png]
 """
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -12,7 +13,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QInputDialog
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 
 from maurer.storage import project_file
 from maurer.ui.main_window import MainWindow
@@ -137,4 +138,38 @@ if len(sys.argv) > 1:
     window.grab().save(sys.argv[1])
 window.history.mark_saved()  # close without the "unsaved" question
 window.close()
+# A file changed elsewhere is not written over without asking.
+with tempfile.TemporaryDirectory() as folder:
+    target = Path(folder) / "shared.maurer"
+    assert window._write(str(target)), "not saved"
+    target.write_bytes(target.read_bytes() + b"\n")
+    outside = target.read_bytes()
+    window.draw_wall((20, 0), (24, 0))
+    with patch.object(window, "_ask_overwrite", return_value=QMessageBox.Cancel) as asked:
+        assert not window.save(), "saved although cancelled"
+    assert asked.called and target.read_bytes() == outside, "outside change overwritten"
+    with patch.object(window, "_ask_overwrite", return_value=QMessageBox.Save):
+        assert window.save(), "not saved over"
+    with patch.object(window, "_ask_overwrite") as asked:
+        assert window.save() and not asked.called, "asked again after saving"
+
+        # The same file under another spelling, one that cannot be read, and an unknown past.
+        other = Path(folder) / "link.maurer"
+        os.link(target, other)
+        target.write_bytes(target.read_bytes() + b"\n")
+        assert window._doubt_about(str(other)), "another name for the file was not checked"
+        with patch.object(project_file, "mark", side_effect=PermissionError):
+            assert "cannot tell" in window._doubt_about(str(target)), "unreadable file passed"
+        window.mark = None
+        assert "cannot tell" in window._doubt_about(str(target)), "unknown past passed"
+
+# The real dialog: Cancel is the default and what Esc does.
+shown = []
+with patch.object(QMessageBox, "exec", lambda box: shown.append(box) or QMessageBox.Cancel):
+    window._ask_overwrite("It changed.")
+box = shown[0]
+assert box.defaultButton() is box.escapeButton() is box.button(QMessageBox.Cancel)
+assert box.button(QMessageBox.Save).text() == "Save over it"
+assert box.button(QMessageBox.SaveAll).text() == "Save as…"
+
 print("smoke test passed")

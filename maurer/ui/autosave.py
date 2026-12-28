@@ -39,29 +39,29 @@ class Autosave(QObject):
         self.folder = None if folder is None else Path(folder)
         self.path = None  # this window's copy
         self._held = None
-        self._pending = None  # (history, original file)
+        self._pending = None  # (history, original file, its mark)
         self._written = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(DELAY)
         self._timer.timeout.connect(self.flush)
 
-    def changed(self, history, original: str | None) -> None:
+    def changed(self, history, original: str | None, mark: str | None = None) -> None:
         """Call after every change; the copy follows a few seconds later."""
         if self.folder is None:
             return
         if not history.unsaved:
             self.discard()
             return
-        self._pending = (history, original)
+        self._pending = (history, original, mark)
         if not self._timer.isActive():
             self._timer.start()
 
     def flush(self) -> None:
         if self._pending is None:
             return
-        history, original = self._pending
-        state = (history.project.copy(), original)
+        history, original, mark = self._pending
+        state = (history.project.copy(), original, mark)
         if state == self._written:
             return
         try:
@@ -73,7 +73,7 @@ class Autosave(QObject):
                     raise ProjectFileError(
                         "The recovery copy could not be written. Save your project now.")
                 self.path = path
-            recovery.write(self.path, history.project, original)
+            recovery.write(self.path, history.project, original, mark)
             self._written = state
         except (OSError, ProjectFileError):
             self.failed.emit("Autosave failed. Save your project now.")
@@ -114,4 +114,5 @@ class Autosave(QObject):
         """Carry on with a restored copy, so it stays until the work is saved."""
         self.discard()
         self.path, self._held = path, lock
-        self._written = (project.copy(), original)  # not rewritten until something changes
+        # What the copy holds, which may lack a mark: it is rewritten only when that differs.
+        self._written = (project.copy(), original, recovery.original_mark(path))

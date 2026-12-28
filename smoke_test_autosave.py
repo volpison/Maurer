@@ -16,7 +16,8 @@ from unittest import mock
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from maurer.storage import recovery
+from maurer.core.model import Project
+from maurer.storage import project_file, recovery
 from maurer.storage.project_file import ProjectFileError
 from maurer.ui import autosave, main_window
 from maurer.ui.main_window import MainWindow
@@ -156,4 +157,18 @@ with tempfile.TemporaryDirectory() as folder:
     with mock.patch.object(QMessageBox, "warning") as warning:
         MainWindow(folder).offer_recovery()
     assert warning.called and copy.exists(), "a newer copy was set aside"
+# A copy from 0.4 has no mark: the one worked out on restore is written into it at once.
+with tempfile.TemporaryDirectory() as folder:
+    original = Path(folder) / "old.maurer"
+    project_file.save(Project(), original)
+    copies = Path(folder) / "copies"
+    copies.mkdir()
+    old_copy = copies / "old.recovery"
+    recovery.write(old_copy, Project(), str(original))  # without a mark
+    later = time.time() + 10
+    os.utime(old_copy, (later, later))
+    window, _asked = restore(copies)
+    assert recovery.original_mark(old_copy) == project_file.mark(original), "mark not kept"
+    window.autosave.discard()
+
 print("autosave smoke test passed")
