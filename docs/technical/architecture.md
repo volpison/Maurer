@@ -12,6 +12,7 @@
 - `Level`, `Wall`, `Opening` and `Slab` are frozen. A change makes a new object, so undo only copies dictionaries. This is shallow: undo snapshots share the elements, so never change an `extra` dictionary, or anything inside it, in place.
 - Geometry is derived from the data and never saved.
 - `core/rooms.py` finds rooms as the closed faces of the network of wall centre lines on one level, then moves each side in by half its wall's thickness.
+- `core/site.py` holds the limits of the location; `ui/site_dialog.py` asks for it.
 - `core/room_names.py` matches saved names to the rooms found, by the spot each was pinned to.
 - `core/slabs.py` decides which outlines can be a slab; the plan asks it before accepting a corner.
 - The 3D view uses OpenGL 2.1 so that modest graphics chips can run it.

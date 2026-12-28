@@ -62,6 +62,17 @@ class RoomName:
     extra: dict = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class Site:
+    """Where the building stands and which way it faces."""
+
+    latitude: float  # degrees, north is positive
+    longitude: float  # degrees, east is positive
+    utc_offset: float  # hours from UTC of the local clock
+    north: float  # degrees clockwise from the top of the plan to true north
+    extra: dict = field(default_factory=dict)
+
+
 @dataclass
 class Project:
     levels: dict[int, Level] = field(default_factory=lambda: {1: Level(1, "Ground floor", 0.0)})
@@ -72,9 +83,10 @@ class Project:
     openings: dict[int, Opening] = field(default_factory=dict)
     slabs: dict[int, Slab] = field(default_factory=dict)
     room_names: dict[int, RoomName] = field(default_factory=dict)
+    site: Site | None = None
 
     def copy(self) -> "Project":
         # The elements are frozen, so copying the dicts is enough.
         return Project(dict(self.levels), dict(self.walls), self.next_id,
                        dict(self.extra), dict(self.building_extra), dict(self.openings),
-                       dict(self.slabs), dict(self.room_names))
+                       dict(self.slabs), dict(self.room_names), self.site)

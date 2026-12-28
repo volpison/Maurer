@@ -52,7 +52,7 @@ class RoomNameTests(unittest.TestCase):
         project = house()
         room_names.give(project, 1, only_room(project), (1, 1), "Cozinha")
         data = project_file.to_dict(project)
-        self.assertEqual((data["schema_version"], data["min_reader_version"]), (5, 1))
+        self.assertEqual((data["schema_version"], data["min_reader_version"]), (6, 1))
         self.assertEqual(project_file.from_dict(data), project)
 
     def test_version_4_files_have_no_names(self):

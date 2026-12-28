@@ -2,7 +2,7 @@
 
 ## Next
 
-1. North direction and sun study
+1. Sun study: north direction and location are in; next, the sun's position and shadows, then sunlight through windows
 
 ## Later
 

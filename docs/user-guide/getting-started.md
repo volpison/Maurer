@@ -36,6 +36,10 @@ To name a room, choose **Room name** (key 5) and click inside it. Click a named 
 
 If the file was changed by another program or window since you opened or saved it, **Save** asks first (also when it cannot tell, for example if the file cannot be read): **Save over it**, **Save as…** to keep both, or **Cancel**.
 
+## Location and north
+
+Choose **Edit → Location and north…** and enter the latitude, longitude, time zone and the direction of north. South and west are negative. North is measured clockwise from the top of the plan: 0° means the top is north, 90° means north is to the right. The plan then shows a north arrow. A map service on the web gives the latitude and longitude of an address.
+
 ## Change or delete
 
 - Right-click a wall, door, window or slab to select it (finish or cancel any wall or slab you are drawing first).

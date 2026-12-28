@@ -51,7 +51,7 @@ class LevelTests(unittest.TestCase):
 
     def test_round_trip_needs_the_new_reader(self):
         data = project_file.to_dict(self.project)
-        self.assertEqual((data["schema_version"], data["min_reader_version"]), (5, 4))
+        self.assertEqual((data["schema_version"], data["min_reader_version"]), (6, 4))
         self.assertEqual(project_file.from_dict(data), self.project)
         data["building"]["slabs"][0]["level_id"] = 99
         with self.assertRaises(ProjectFileError):

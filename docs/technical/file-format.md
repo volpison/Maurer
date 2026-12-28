@@ -5,7 +5,7 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 ```json
 {
   "file_type": "maurer-project",
-  "schema_version": 5,
+  "schema_version": 6,
   "min_reader_version": 4,
   "building": {
     "next_id": 6,
@@ -16,7 +16,8 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
                    "width": 0.9, "height": 2.1, "sill": 0.0 }],
     "slabs": [{ "id": 4, "level_id": 1, "outline": [[0, 0], [4, 0], [4, 3], [0, 3]],
                 "thickness": 0.15 }],
-    "room_names": [{ "id": 5, "level_id": 1, "at": [2, 1], "name": "Kitchen" }]
+    "room_names": [{ "id": 5, "level_id": 1, "at": [2, 1], "name": "Kitchen" }],
+    "site": { "latitude": -10.5, "longitude": -40.25, "utc_offset": -3, "north": 30 }
   }
 }
 ```
@@ -32,6 +33,7 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 - From a file of a newer schema, `schema_version` and `min_reader_version` are kept when saving.
 - A slab with `start` and `end` and no `outline` is read as a rectangle. 0.3 writes these into a version 4 file that had no slabs.
 - A room name is pinned at `at` and belongs to the room that holds that spot; rooms themselves are not saved. Names of a level that no longer exists are dropped. They do not raise `min_reader_version`: versions 0.3 and 0.4 keep them without showing them.
+- `site` is `null` until a location is entered. Degrees: latitude north and longitude east are positive; `north` is clockwise from the +y axis of the plan to true north. `utc_offset` is in hours. It does not raise `min_reader_version`: older versions keep it without showing it.
 - IDs are unique across levels, walls and openings, and there is at least one level.
 - A change to the format needs a new `schema_version` and a migration with a test.
 
@@ -44,6 +46,7 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 | 3 | Added `slabs`. Files with slabs or several levels need version 3 |
 | 4 | A slab's `start` and `end` became `outline`, so it can have any shape. Files with slabs need version 4 |
 | 5 | Added `room_names` |
+| 6 | Added `site` |
 
 ## Recovery copies
 
