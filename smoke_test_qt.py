@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 from maurer.storage import project_file
 from maurer.ui.main_window import MainWindow
 from maurer.ui.site_dialog import SiteDialog
+from maurer.ui.sunlight_dialog import SunlightDialog
 from maurer.ui.view3d import View3D
 
 app = QApplication(sys.argv[:1])
@@ -186,6 +187,23 @@ assert not window.sun_shown.isChecked(), "the study stayed on without a location
 assert window.plan.start == (1.0, 1.0), "the drawing was lost"
 window.plan.cancel()
 window.history.project.site = kept
+
+# The sunlight table: a row points out its window in the plan, and closing puts things back.
+def read_table(dialog):
+    assert dialog.year_table.columnCount() == 14, "not twelve months"
+    if dialog.day_table.rowCount():
+        dialog.day_table.setCurrentCell(0, 0)
+        assert window.plan.selected in window.history.project.openings, "window not shown"
+    seen.append(dialog.day_table.rowCount())
+    return False
+
+
+seen, before = [], (window.plan.level, window.plan.selected)
+window.history.mark_saved()
+with patch.object(SunlightDialog, "exec", read_table):
+    window.sunlight_report()
+assert seen and (window.plan.level, window.plan.selected) == before, "the plan stayed changed"
+assert not window.history.unsaved, "reading the table counted as a change"
 
 # A file changed elsewhere is not written over without asking.
 with tempfile.TemporaryDirectory() as folder:

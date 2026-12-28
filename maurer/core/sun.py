@@ -46,6 +46,17 @@ def position(site: Site, local: datetime) -> tuple[float, float]:
     return (degrees(azimuth) + 180) % 360, 90 - degrees(acos(max(-1.0, min(1.0, up))))
 
 
+def direct_normal(height: float) -> float:
+    """Power of the direct sun on a surface facing it, in W/m², under a clear sky.
+
+    A rough textbook model: Meinel's formula with the air mass of Kasten and Young.
+    """
+    if height <= 0:
+        return 0.0
+    air_mass = 1 / (sin(radians(height)) + 0.50572 * (height + 6.07995) ** -1.6364)
+    return 1353 * 0.7 ** (air_mass**0.678)
+
+
 def direction(azimuth: float, height: float, north: float) -> tuple[float, float, float]:
     """The unit vector towards the sun in the axes of the plan, z up."""
     bearing, rise = radians(azimuth + north), radians(height)

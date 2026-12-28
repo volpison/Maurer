@@ -2,7 +2,7 @@
 
 ## Next
 
-1. Sun study: location, sun position and shadows are in; next, how much sunlight comes through the windows
+1. Sun study: location, sun position, shadows and sunlight through windows are in; next, the heat absorbed and stored, only ever an estimate
 
 ## Later
 
