@@ -4,6 +4,10 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- **View → Sunlight through windows…** estimates the hours of sun and the energy coming through each window on a date, and through each room month by month.
+
 ## [0.6.0] - 2026-12-28
 
 ### Added

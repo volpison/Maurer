@@ -8,16 +8,19 @@
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QProgressDialog
 
+from maurer.geom import sunlight
 from maurer.storage import project_file
 from maurer.ui.main_window import MainWindow
 from maurer.ui.site_dialog import SiteDialog
+from maurer.ui.sunlight_dialog import SunlightDialog
 from maurer.ui.view3d import View3D
 
 app = QApplication(sys.argv[:1])
@@ -186,6 +189,52 @@ assert not window.sun_shown.isChecked(), "the study stayed on without a location
 assert window.plan.start == (1.0, 1.0), "the drawing was lost"
 window.plan.cancel()
 window.history.project.site = kept
+
+# The sunlight table: a row points out its window in the plan, and closing puts things back.
+def read_table(dialog):
+    assert dialog.year_table.columnCount() == 14, "not twelve months"
+    for table in (dialog.day_table, dialog.year_table):
+        width = table.columnWidth(0)
+        table.horizontalHeader().resizeSection(0, width + 50)
+        assert table.columnWidth(0) == width + 50, "the column cannot be widened"
+    counted = sunlight.windows(window.history.project)[0]
+    assert counted and dialog.day_table.rowCount() == len(counted), "windows missing"
+    dialog.day_table.setCurrentCell(len(counted) - 1, 0)
+    assert window.plan.selected == counted[-1].id, "another window was shown"
+    seen.append(True)
+    return False
+
+
+seen, before = [], (window.plan.level, window.plan.selected)
+window.history.mark_saved()
+with patch.object(SunlightDialog, "exec", read_table):
+    window.sunlight_report()
+assert seen and (window.plan.level, window.plan.selected) == before, "the plan stayed changed"
+assert not window.history.unsaved, "reading the table counted as a change"
+with (patch.object(QProgressDialog, "wasCanceled", return_value=True),
+      patch.object(SunlightDialog, "exec") as opened):
+    window.sunlight_report()
+assert not opened.called, "a cancelled study still opened the table"
+
+
+
+# A Cancel click that arrives during the very last progress step still counts.
+def slow_study(*args):
+    keep_going = args[-1]
+    keep_going(0, 2)
+    time.sleep(0.7)  # long enough for the progress bar to show
+    keep_going(1, 2)
+    bar = next(w for w in app.topLevelWidgets()
+               if isinstance(w, QProgressDialog) and w.isVisible())
+    QTimer.singleShot(0, bar.cancel)
+    nothing = [[sunlight.Sunlight(0, 0)] * len(args[3]) for _window in args[2]]
+    return nothing if keep_going(2, 2) else None
+
+
+with (patch.object(sunlight, "study", slow_study),
+      patch.object(SunlightDialog, "exec") as opened):
+    window.sunlight_report()
+assert not opened.called, "the last Cancel click was lost"
 
 # A file changed elsewhere is not written over without asking.
 with tempfile.TemporaryDirectory() as folder:

@@ -16,7 +16,8 @@ from unittest import mock
 
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from maurer.core.model import Project
+from maurer.core.model import Project, Site
+from maurer.geom import sunlight
 from maurer.storage import project_file, recovery
 from maurer.storage.project_file import ProjectFileError
 from maurer.ui import autosave, main_window
@@ -169,6 +170,23 @@ with tempfile.TemporaryDirectory() as folder:
     os.utime(old_copy, (later, later))
     window, _asked = restore(copies)
     assert recovery.original_mark(old_copy) == project_file.mark(original), "mark not kept"
+    window.autosave.discard()
+
+# A long calculation starts only after unsaved work has its copy.
+with tempfile.TemporaryDirectory() as folder:
+    window = MainWindow(folder)
+    window.draw_wall((0, 0), (4, 0))
+    window.history.project.site = Site(-10.5, -40.25, -3, 0)
+    assert window.autosave.path is None, "the copy was written before it was due"
+    copied = []
+
+    def look(*_args):
+        copied.append(window.autosave.path is not None and window.autosave.path.exists())
+
+    with (mock.patch.object(sunlight, "study", side_effect=lambda *a: look() or []),
+          mock.patch.object(main_window.SunlightDialog, "exec")):
+        window.sunlight_report()
+    assert copied == [True], "no recovery copy before the study"
     window.autosave.discard()
 
 print("autosave smoke test passed")

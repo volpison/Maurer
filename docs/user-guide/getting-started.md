@@ -49,6 +49,17 @@ Turn on **Sun and shadows** (View menu or toolbar), then pick a date and drag th
 - The ground is flat, just under the lowest wall or floor slab. Neighbouring buildings and trees are not considered, and the air's bending of light near sunrise and sunset is left out.
 - Nothing here is saved in the project.
 
+## Sunlight through windows
+
+Choose **Sunlight through windows…** (View menu, or the sun bar). Maurer works out how much direct sun comes in:
+
+- **Windows:** for each one, the room it serves, the direction it faces, the hours with sun on it and the energy coming through, on the date chosen in the sun bar (if you have not changed it, the day Maurer was opened). Click a row to see that window in the plan.
+- **Rooms through the year:** the energy entering each room on the 21st of every month. A room that gets none shows zeros.
+
+A large project takes a while; a progress bar appears, with **Cancel**.
+
+Walls and slabs that shade a window are taken into account. A clear sky is assumed; clouds, glass, the light of the sky and reflections are not counted, and the thickness of the wall around the window is ignored. Use the figures to compare, not to size heating or cooling. Only windows with a closed room on one side and the outdoors on the other are counted; a courtyard closed in by walls counts as a room.
+
 ## Change or delete
 
 - Right-click a wall, door, window or slab to select it (finish or cancel any wall or slab you are drawing first).

@@ -12,6 +12,7 @@ STEP = 5  # minutes
 
 class SunBar(QToolBar):
     changed = Signal()
+    report_asked = Signal()
 
     def __init__(self):
         super().__init__()
@@ -29,6 +30,9 @@ class SunBar(QToolBar):
         for widget in (QLabel(" Date "), self.date, QLabel("  Time "), self.time,
                        self.clock, self.info):
             self.addWidget(widget)
+        self.addSeparator()
+        self.addAction("Sunlight through windows…").triggered.connect(
+            lambda _checked=False: self.report_asked.emit())
         self.date.dateChanged.connect(lambda _date: self._moved())
         self.time.valueChanged.connect(lambda _value: self._moved())
         self._show_clock()

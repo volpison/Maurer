@@ -27,6 +27,7 @@ from maurer.ui.plan_view import PlanView
 from maurer.ui.properties_bar import PropertiesBar
 from maurer.ui.site_dialog import SiteDialog
 from maurer.ui.sun_bar import SunBar
+from maurer.ui.sunlight_dialog import SunlightDialog
 from maurer.ui.view3d import create_view
 
 FILTER = "Maurer project (*.maurer)"
@@ -153,6 +154,10 @@ class MainWindow(QMainWindow):
         self.sun_bar.changed.connect(self._update_sun)
         self.addToolBar(self.sun_bar)
         self.sun_bar.hide()
+        self.sun_bar.report_asked.connect(self.sunlight_report)
+        report = QAction("Sunlight through windows…", self)
+        report.triggered.connect(lambda _checked=False: self.sunlight_report())
+        view_menu.addAction(report)
         if hasattr(self.view, "shadows_unavailable"):  # found out while drawing
             self.view.shadows_unavailable.connect(self._update_sun, Qt.QueuedConnection)
 
@@ -192,6 +197,32 @@ class MainWindow(QMainWindow):
                 return
         self.sun_bar.setVisible(on)
         self._update_sun()
+
+    def sunlight_report(self):
+        self._commit()
+        if self.history.project.site is None:
+            self.edit_site(keep_drawing=True)
+        site = self.history.project.site
+        if site is None:
+            return
+        self.autosave.flush()  # copy unsaved work before a calculation that may take long
+        dialog = SunlightDialog(self.history.project, site, self.sun_bar.moment().date(), self)
+        if dialog.cancelled:
+            dialog.deleteLater()
+            return
+        before = self.plan.level, self.plan.selected
+        dialog.window_chosen.connect(self._point_out)
+        dialog.exec()
+        dialog.deleteLater()
+        self.plan.level, self.plan.selected = before
+        self.refresh()
+
+    def _point_out(self, opening_id):
+        """Highlight one window in the plan, on its level."""
+        project = self.history.project
+        self.plan.level = project.walls[project.openings[opening_id].wall_id].level_id
+        self.plan.selected = opening_id
+        self.plan.update()
 
     def _update_sun(self):
         site = self.history.project.site
