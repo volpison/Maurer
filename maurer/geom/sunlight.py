@@ -17,6 +17,7 @@ from maurer.core.model import Project, Site
 from maurer.geom.solids import project_mesh
 
 STEP = 10  # minutes between two looks at the sun
+STEPS = 24 * 60 // STEP  # looks in one day
 GRID = 6  # points across and up each window
 _EDGE = 1e-9
 
@@ -104,15 +105,30 @@ class _Blockers:
 
 
 def _sky(site: Site, day: date) -> list:
-    """For each step with the sun up: the direction to it and its power."""
+    """For each step with the sun up: its number, the direction to it and its power."""
     found = []
     midnight = datetime.combine(day, time())
-    for minute in range(STEP // 2, 24 * 60, STEP):
-        azimuth, height = sun.position(site, midnight + timedelta(minutes=minute))
+    for step in range(STEPS):
+        azimuth, height = sun.position(site, midnight + timedelta(minutes=(step + 0.5) * STEP))
         if height > 0:
-            found.append((np.array(sun.direction(azimuth, height, site.north)),
+            found.append((step, np.array(sun.direction(azimuth, height, site.north)),
                           sun.direct_normal(height)))
     return found
+
+
+def _watts(blockers: _Blockers, window: Window, sky: list):
+    """(step, share of the window lit, watts through it) while the sun is in front of it."""
+    out = np.array([*window.out, 0.0])
+    for step, towards, power in sky:
+        facing = float(towards @ out)
+        if facing > 0:
+            share = blockers.lit(towards)
+            yield step, share, power * facing * share * window.area
+
+
+def _triangles(project: Project) -> np.ndarray:
+    # Full precision: far from the origin, the display's 32 bits would move the walls.
+    return project_mesh(project, dtype=float)[:, :3].reshape(-1, 3, 3)
 
 
 def study(project: Project, site: Site, seen: list[Window], days,
@@ -121,29 +137,40 @@ def study(project: Project, site: Site, seen: list[Window], days,
 
     keep_going(done, total) is called after each window-day; False stops and returns None.
     """
-    # Full precision: far from the origin, the display's 32 bits would move the walls.
-    triangles = project_mesh(project, dtype=float)[:, :3].reshape(-1, 3, 3)
+    triangles = _triangles(project)
     skies = [_sky(site, day) for day in days]
     results = []
     for number, window in enumerate(seen):
         blockers = _Blockers(triangles, window)
-        out = np.array([*window.out, 0.0])
         row = []
         for sky in skies:
             steps, energy = 0, 0.0
-            for towards, power in sky:
-                facing = float(towards @ out)
-                if facing <= 0:
-                    continue
-                share = blockers.lit(towards)
+            for _step, share, watts in _watts(blockers, window, sky):
                 steps += share > 0
-                energy += power * facing * share * window.area
+                energy += watts
             row.append(Sunlight(steps * STEP / 60, energy * STEP / 60 / 1000))
             if keep_going and not keep_going(number * len(skies) + len(row),
                                              len(seen) * len(skies)):
                 return None
         results.append(row)
     return results
+
+
+def power(project: Project, site: Site, seen: list[Window], day: date,
+          keep_going=None) -> np.ndarray | None:
+    """Watts through each window at each step of the day: an array (windows, STEPS).
+
+    keep_going(done, total) is called after each window; False stops and returns None.
+    """
+    triangles = _triangles(project)
+    sky = _sky(site, day)
+    found = np.zeros((len(seen), STEPS))
+    for number, window in enumerate(seen):
+        for step, _share, watts in _watts(_Blockers(triangles, window), window, sky):
+            found[number, step] = watts
+        if keep_going and not keep_going(number + 1, len(seen)):
+            return None
+    return found
 
 
 def through_the_year(year: int) -> list[date]:
