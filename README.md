@@ -2,7 +2,7 @@
 
 A small proof-of-concept BIM tool in Python, Qt 6 and NumPy. Draw walls, doors, windows and slabs on several levels in a 2D plan and see them in 3D.
 
-**Version 0.4:** walls, doors, windows, levels, rooms with their areas, slabs of any shape and autosave.
+**Version 0.5:** walls, doors, windows, levels, named rooms with their areas, slabs of any shape, autosave and a warning before saving over outside changes.
 
 ## Run it
 

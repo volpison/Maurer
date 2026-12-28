@@ -4,6 +4,8 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Added
 
 - Saving warns you when the file was changed elsewhere since you opened it.
