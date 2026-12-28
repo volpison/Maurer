@@ -153,6 +153,8 @@ class MainWindow(QMainWindow):
         self.sun_bar.changed.connect(self._update_sun)
         self.addToolBar(self.sun_bar)
         self.sun_bar.hide()
+        if hasattr(self.view, "shadows_unavailable"):  # found out while drawing
+            self.view.shadows_unavailable.connect(self._update_sun, Qt.QueuedConnection)
 
     def refresh(self):
         project = self.history.project
@@ -184,7 +186,7 @@ class MainWindow(QMainWindow):
 
     def show_sun_study(self, on):
         if on and self.history.project.site is None:
-            self.edit_site()
+            self.edit_site(keep_drawing=True)  # turning on a view must not lose a drawing
             if self.history.project.site is None:
                 self.sun_shown.setChecked(False)
                 return
@@ -231,9 +233,10 @@ class MainWindow(QMainWindow):
         room_names.give(self.history.project, self.plan.level, room, at, name)
         self.refresh()
 
-    def edit_site(self):
+    def edit_site(self, keep_drawing=False):
         self._commit()
-        self.plan.cancel()
+        if not keep_drawing:
+            self.plan.cancel()
         dialog = SiteDialog(self.history.project.site, self)
         if not dialog.exec() or dialog.site() == self.history.project.site:
             return

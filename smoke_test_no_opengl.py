@@ -27,7 +27,9 @@ window.view.frame_all()
 window.history.project.site = Site(-10.5, -40.25, -3, 0)
 window.sun_shown.setChecked(True)  # the sun's position is still shown
 window.plan.grab()
-assert window.sun_bar.info.text(), "no word about the sun"
+assert not window.sun_bar.isHidden(), "no sun bar"
+assert any(word in window.sun_bar.info.text() for word in ("high", "below the horizon")), \
+    "no word about the sun"
 assert isinstance(window.view, view3d.NoView3D), "the 3D view was still created"
 assert len(window.history.project.walls) == 1, "could not draw without 3D"
 print("no-OpenGL smoke test passed")

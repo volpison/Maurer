@@ -46,7 +46,7 @@ Turn on **Sun and shadows** (View menu or toolbar), then pick a date and drag th
 
 - The time is the clock time of your time zone. Summer time is not applied.
 - Maurer has no roof yet. To see the light inside rooms as with a closed ceiling, add a level above, draw a slab over the walls, go back to the lower level and choose **Hide upper levels in 3D**. Hidden levels still cast their shadows.
-- The ground is flat, at the foot of the lowest wall. Neighbouring buildings and trees are not considered, and the air's bending of light near sunrise and sunset is left out.
+- The ground is flat, just under the lowest wall or floor slab. Neighbouring buildings and trees are not considered, and the air's bending of light near sunrise and sunset is left out.
 - Nothing here is saved in the project.
 
 ## Change or delete

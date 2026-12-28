@@ -10,9 +10,10 @@ from maurer.core.model import Project
 
 
 def ground_mesh(project: Project, mesh: np.ndarray) -> np.ndarray:
-    """A flat square under the foot of the lowest wall, as rows of x, y, z, nx, ny, nz."""
-    feet = [project.levels[w.level_id].elevation for w in project.walls.values()]
-    z = min(feet, default=0.0) - 0.005  # just below, so floors do not flicker
+    """A flat square under the lowest wall foot or slab, as rows of x, y, z, nx, ny, nz."""
+    feet = [project.levels[w.level_id].elevation for w in project.walls.values()] or [0.0]
+    tops = [project.levels[s.level_id].elevation for s in project.slabs.values()]
+    z = min(feet + tops) - 0.005  # just below, so floors do not flicker
     low, high = ((mesh[:, :3].min(axis=0), mesh[:, :3].max(axis=0)) if len(mesh)
                  else (np.zeros(3), np.zeros(3)))
     margin = max(10.0, 3 * float(high[2] - low[2]))

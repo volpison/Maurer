@@ -6,7 +6,7 @@ from datetime import datetime
 import numpy as np
 
 from maurer.core import sun
-from maurer.core.model import Level, Project, Site, Wall
+from maurer.core.model import Level, Project, Site, Slab, Wall
 from maurer.geom.shadow import ground_mesh, light_matrix
 from maurer.geom.solids import project_mesh
 
@@ -54,6 +54,12 @@ class ShadowTests(unittest.TestCase):
         np.testing.assert_allclose(ground[:, 2], 1.995)
         self.assertLess(ground[:, 0].min(), -9)
         self.assertEqual(len(ground_mesh(Project(), np.empty((0, 6)))), 6)
+
+    def test_ground_lies_under_slabs_too(self):
+        levels = {1: Level(1, "Basement", -3.0)}
+        only_slab = Project(levels=levels, slabs={2: Slab(2, 1, ((0, 0), (1, 0), (1, 1)), 0.15)})
+        np.testing.assert_allclose(ground_mesh(only_slab, np.empty((0, 6)))[:, 2], -3.005,
+                                   rtol=0, atol=1e-6)
 
     def test_the_sun_camera_holds_everything_and_nearer_means_sunward(self):
         points = np.vstack([self.mesh, ground_mesh(self.project, self.mesh)])
