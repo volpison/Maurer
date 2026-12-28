@@ -4,6 +4,11 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- **Edit → Location and north…** records where the building stands; the plan then shows a north arrow. This prepares the sun study.
+- Projects from 0.5 open as before. The first save over one keeps a copy ending in `.v5.bak`, unless there is one already.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

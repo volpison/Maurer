@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 """The 2D plan: draw walls and slabs, place doors and windows, name rooms, pan and zoom."""
 
-from math import ceil, dist, floor
+from math import ceil, cos, dist, floor, radians, sin
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPolygonF
@@ -136,6 +136,23 @@ class PlanView(QWidget):
                         QRectF(at.x() - width, at.y() - line, 2 * width, 2 * line),
                         Qt.AlignCenter, "\n".join(lines))
                     break  # when nothing fits, zooming in shows it
+
+    def _paint_north(self, painter):
+        """An arrow to true north in the top right corner, once a location is set."""
+        site = self.history.project.site
+        if site is None:
+            return
+        painter.save()
+        painter.translate(self.width() - 34, 38)
+        painter.setPen(QColor("#4a5560"))
+        angle = radians(site.north)  # the letter stays upright beyond the tip
+        painter.drawText(QRectF(26 * sin(angle) - 8, -26 * cos(angle) - 8, 16, 16),
+                         Qt.AlignCenter, "N")
+        painter.rotate(site.north)
+        painter.setBrush(QColor("#4a5560"))
+        painter.drawPolygon(QPolygonF([QPointF(0, -16), QPointF(6, 12),
+                                       QPointF(0, 6), QPointF(-6, 12)]))
+        painter.restore()
 
     def room_at(self, point):
         here = self.rooms().get(self.level, ())
@@ -324,6 +341,7 @@ class PlanView(QWidget):
             symbols.paint(painter, self.to_screen, project.walls[opening.wall_id], opening,
                           "#d9822b" if opening.id == self.selected else "#4a5560")
         self._paint_room_labels(painter)
+        self._paint_north(painter)
         self._paint_preview(painter)
         slab_here = any(s.level_id == self.level for s in project.slabs.values())
         if not (self._walls_here() or slab_here or self.corners) and self.start is None:

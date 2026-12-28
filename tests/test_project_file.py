@@ -35,7 +35,7 @@ class ProjectFileTests(unittest.TestCase):
         self.assertEqual(again, data)
 
     def test_refusals(self):
-        newer = project_file.to_dict(self.project) | {"min_reader_version": 6}
+        newer = project_file.to_dict(self.project) | {"min_reader_version": 7}
         broken = project_file.to_dict(self.project)
         broken["building"]["walls"][0]["height"] = -1
         for bad in ([], {"file_type": "other"}, newer, broken):

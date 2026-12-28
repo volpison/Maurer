@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 
 from maurer.storage import project_file
 from maurer.ui.main_window import MainWindow
+from maurer.ui.site_dialog import SiteDialog
 
 app = QApplication(sys.argv[:1])
 window = MainWindow()
@@ -138,6 +139,23 @@ if len(sys.argv) > 1:
     window.grab().save(sys.argv[1])
 window.history.mark_saved()  # close without the "unsaved" question
 window.close()
+# The location: set in its dialog, one Undo takes it back, and unchanged values add no step.
+def fill(dialog):
+    dialog.boxes["latitude"].setValue(-10.5)
+    dialog.boxes["north"].setValue(90)
+    return True
+
+
+with patch.object(SiteDialog, "exec", fill):
+    window.edit_site()
+    assert window.history.project.site.north == 90, "location not set"
+    window.undo()
+    assert window.history.project.site is None, "location not undone"
+    window.redo()
+    window.history.mark_saved()
+    window.edit_site()
+    assert not window.history.unsaved, "the same values counted as a change"
+
 # A file changed elsewhere is not written over without asking.
 with tempfile.TemporaryDirectory() as folder:
     target = Path(folder) / "shared.maurer"

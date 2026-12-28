@@ -10,19 +10,21 @@ import uuid
 from pathlib import Path
 
 from maurer.core import openings as opening_rules
+from maurer.core import site as site_rules
 from maurer.core import slabs as slab_rules
-from maurer.core.model import Level, Opening, Project, RoomName, Slab, Wall
+from maurer.core.model import Level, Opening, Project, RoomName, Site, Slab, Wall
 
 FILE_TYPE = "maurer-project"
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 _ROOT = {"file_type", "schema_version", "min_reader_version", "building"}
-_BUILDING = {"next_id", "levels", "walls", "openings", "slabs", "room_names"}
+_BUILDING = {"next_id", "levels", "walls", "openings", "slabs", "room_names", "site"}
 _LEVEL = {"id", "name", "elevation"}
 _WALL = {"id", "level_id", "start", "end", "thickness", "height"}
 _OPENING = {"id", "wall_id", "kind", "offset", "width", "height", "sill"}
 _SLAB = {"id", "level_id", "outline", "thickness"}
 _ROOM_NAME = {"id", "level_id", "at", "name"}
+_SITE = set(site_rules.LIMITS)
 
 
 class ProjectFileError(Exception):
@@ -71,7 +73,13 @@ def _from_4_to_5(data: dict) -> dict:
     return {**data, "schema_version": 5, "building": {"room_names": [], **data["building"]}}
 
 
-_MIGRATIONS = {1: _from_1_to_2, 2: _from_2_to_3, 3: _from_3_to_4, 4: _from_4_to_5}
+def _from_5_to_6(data: dict) -> dict:
+    """Version 6 added the location."""
+    return {**data, "schema_version": 6, "building": {"site": None, **data["building"]}}
+
+
+_MIGRATIONS = {1: _from_1_to_2, 2: _from_2_to_3, 3: _from_3_to_4, 4: _from_4_to_5,
+               5: _from_5_to_6}
 
 
 def _needed_reader(project: Project) -> int:
@@ -108,6 +116,9 @@ def to_dict(project: Project) -> dict:
     # Older versions keep these untouched without showing them, so they ask for no newer reader.
     room_names = [{**n.extra, "id": n.id, "level_id": n.level_id, "at": list(n.at),
                    "name": n.name} for n in project.room_names.values()]
+    found = project.site
+    site = None if found is None else {
+        **found.extra, **{name: getattr(found, name) for name in site_rules.LIMITS}}
     return {
         **project.extra,
         "file_type": FILE_TYPE,
@@ -117,7 +128,7 @@ def to_dict(project: Project) -> dict:
                                   project.extra.get("min_reader_version", 1)),
         "building": {**project.building_extra, "next_id": project.next_id,
                      "levels": levels, "walls": walls, "openings": openings, "slabs": slabs,
-                     "room_names": room_names},
+                     "room_names": room_names, "site": site},
     }
 
 
@@ -181,6 +192,13 @@ def from_dict(data) -> Project:
             _new_id(tag.id, levels, walls, openings, slabs, room_names)
             if tag.level_id in levels:  # 0.4 deletes a level without knowing about its names
                 room_names[tag.id] = tag
+        site = None
+        if building["site"] is not None:
+            item = building["site"]
+            site = Site(*(_number(item[name]) for name in site_rules.LIMITS),
+                        _unknown(item, _SITE))
+            if not site_rules.possible(site):
+                raise ValueError("impossible location")
         ids = (*levels, *walls, *openings, *slabs, *room_names)
         next_id = max([int(building["next_id"]), *(i + 1 for i in ids)])
         extra = _unknown(data, _ROOT)
@@ -188,7 +206,7 @@ def from_dict(data) -> Project:
             extra["schema_version"] = int(data["schema_version"])
             extra["min_reader_version"] = int(data["min_reader_version"])
         return Project(levels, walls, next_id, extra, _unknown(building, _BUILDING), openings, slabs,
-                       room_names)
+                       room_names, site)
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         raise ProjectFileError(
             "This project file is damaged. Try the .bak file next to it.") from error

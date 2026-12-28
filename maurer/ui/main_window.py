@@ -25,6 +25,7 @@ from maurer.ui.autosave import Autosave
 from maurer.ui.level_bar import LevelBar
 from maurer.ui.plan_view import PlanView
 from maurer.ui.properties_bar import PropertiesBar
+from maurer.ui.site_dialog import SiteDialog
 from maurer.ui.view3d import create_view
 
 FILTER = "Maurer project (*.maurer)"
@@ -106,6 +107,7 @@ class MainWindow(QMainWindow):
             "Edit": [("Undo", QKeySequence.Undo, self.undo),
                      ("Redo", QKeySequence.Redo, self.redo),
                      ("Delete", QKeySequence.Delete, self.delete),
+                     ("Location and north…", QKeySequence(), self.edit_site),
                      ("Stop drawing", QKeySequence(Qt.Key_Escape), self.plan.cancel)],
             "View": [("Frame building in 3D", QKeySequence("F"), self.view.frame_all)],
         }
@@ -118,7 +120,7 @@ class MainWindow(QMainWindow):
                 action.setShortcut(shortcut)
                 action.triggered.connect(lambda _checked=False, c=call: c())
                 submenu.addAction(action)
-                if text != "Stop drawing":
+                if text not in ("Stop drawing", "Location and north…"):  # menu only
                     bar.addAction(action)
         bar.addSeparator()
         tools = QActionGroup(self)
@@ -193,6 +195,16 @@ class MainWindow(QMainWindow):
             return
         self.history.remember()
         room_names.give(self.history.project, self.plan.level, room, at, name)
+        self.refresh()
+
+    def edit_site(self):
+        self._commit()
+        self.plan.cancel()
+        dialog = SiteDialog(self.history.project.site, self)
+        if not dialog.exec() or dialog.site() == self.history.project.site:
+            return
+        self.history.remember()
+        self.history.project.site = dialog.site()
         self.refresh()
 
     def choose_level(self, level_id):
