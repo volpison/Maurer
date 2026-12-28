@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QToolBar,
 )
 
-from maurer.core import levels, openings, room_names, slabs, walls
+from maurer.core import levels, openings, room_names, slabs, sun, walls
 from maurer.core.history import History
 from maurer.core.model import Project
 from maurer.storage import project_file, recovery
@@ -26,6 +26,7 @@ from maurer.ui.level_bar import LevelBar
 from maurer.ui.plan_view import PlanView
 from maurer.ui.properties_bar import PropertiesBar
 from maurer.ui.site_dialog import SiteDialog
+from maurer.ui.sun_bar import SunBar
 from maurer.ui.view3d import create_view
 
 FILTER = "Maurer project (*.maurer)"
@@ -143,6 +144,15 @@ class MainWindow(QMainWindow):
         self.upper_hidden.toggled.connect(lambda _on: self.refresh())
         view_menu.addAction(self.upper_hidden)
         self.level_bar.addAction(self.upper_hidden)
+        self.sun_shown = QAction("Sun and shadows", self, checkable=True)
+        self.sun_shown.toggled.connect(self.show_sun_study)
+        view_menu.addAction(self.sun_shown)
+        bar.insertAction(tools.actions()[0], self.sun_shown)
+        self.addToolBarBreak()
+        self.sun_bar = SunBar()
+        self.sun_bar.changed.connect(self._update_sun)
+        self.addToolBar(self.sun_bar)
+        self.sun_bar.hide()
 
     def refresh(self):
         project = self.history.project
@@ -170,6 +180,30 @@ class MainWindow(QMainWindow):
         self._show_properties()
         self.plan.update()
         self.view.refresh()
+        self._update_sun()
+
+    def show_sun_study(self, on):
+        if on and self.history.project.site is None:
+            self.edit_site()
+            if self.history.project.site is None:
+                self.sun_shown.setChecked(False)
+                return
+        self.sun_bar.setVisible(on)
+        self._update_sun()
+
+    def _update_sun(self):
+        site = self.history.project.site
+        if not self.sun_shown.isChecked() or site is None:
+            self.view.set_sun(None)
+            self.sun_bar.info.setText("Set the location in Edit → Location and north.")
+            return
+        azimuth, height = sun.position(site, self.sun_bar.moment())
+        self.view.set_sun(sun.direction(azimuth, height, site.north))
+        text = (f"Sun {height:.0f}° high, in the {sun.compass(azimuth)} (azimuth {azimuth:.0f}°)"
+                if height > 0 else "The sun is below the horizon")
+        if getattr(self.view, "shadows_failed", False):
+            text += ". Shadows are not available with this graphics driver."
+        self.sun_bar.info.setText(text)
 
     def draw_wall(self, start, end):
         self.history.remember()

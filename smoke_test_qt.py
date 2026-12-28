@@ -156,6 +156,20 @@ with patch.object(SiteDialog, "exec", fill):
     window.edit_site()
     assert not window.history.unsaved, "the same values counted as a change"
 
+# The sun study: the bar appears, the sun moves with the time, and nothing is changed.
+window.sun_shown.setChecked(True)
+window.sun_bar.time.setValue(12 * 12)
+app.processEvents()
+window.view.grab()
+assert not window.sun_bar.isHidden() and "high" in window.sun_bar.info.text(), "no sun at noon"
+assert not getattr(window.view, "shadows_failed", False), "the shadow map was not made"
+window.sun_bar.time.setValue(0)
+window.view.grab()
+assert "below the horizon" in window.sun_bar.info.text(), "sun up at midnight"
+assert not window.history.unsaved, "looking at the sun counted as a change"
+window.sun_shown.setChecked(False)
+assert window.sun_bar.isHidden(), "the sun bar stayed"
+
 # A file changed elsewhere is not written over without asking.
 with tempfile.TemporaryDirectory() as folder:
     target = Path(folder) / "shared.maurer"
