@@ -216,12 +216,32 @@ def _clear(inner, centre, halves) -> bool:
     return True
 
 
+def contains(room: Room, point) -> bool:
+    """True when the point is on the floor of the room."""
+    return _inside(point, [room.outline, *room.holes])
+
+
 def fits(room: Room, width: float, height: float) -> bool:
     """True when a box this size, centred on the label, is all floor."""
     x, y = room.label
-    rings = [room.outline, *room.holes]
-    return all(_inside((x + i * width / 2, y + j * height / 2), rings)
-               for i in (-1, 0, 1) for j in (-1, 0, 1))
+    low, high = (x - width / 2, y - height / 2), (x + width / 2, y + height / 2)
+    # The label is on the floor, so the box is too unless a wall face runs through it.
+    return not any(_enters(a, b, low, high)
+                   for ring in (room.outline, *room.holes) for a, b in _steps(ring))
+
+
+def _enters(a, b, low, high) -> bool:
+    """True when the segment from a to b passes through the inside of the box."""
+    first, last = 0.0, 1.0  # the part of the segment still inside, as shares of it
+    for axis in (0, 1):
+        step = b[axis] - a[axis]
+        if step == 0:
+            if not low[axis] < a[axis] < high[axis]:
+                return False
+            continue
+        near, far = sorted(((low[axis] - a[axis]) / step, (high[axis] - a[axis]) / step))
+        first, last = max(first, near), min(last, far)
+    return first < last
 
 
 def _area(ring) -> float:

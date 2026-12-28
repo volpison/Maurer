@@ -5,17 +5,18 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 ```json
 {
   "file_type": "maurer-project",
-  "schema_version": 4,
+  "schema_version": 5,
   "min_reader_version": 4,
   "building": {
-    "next_id": 5,
+    "next_id": 6,
     "levels": [{ "id": 1, "name": "Ground floor", "elevation": 0.0 }],
     "walls": [{ "id": 2, "level_id": 1, "start": [0, 0], "end": [4, 0],
                 "thickness": 0.15, "height": 2.8 }],
     "openings": [{ "id": 3, "wall_id": 2, "kind": "door", "offset": 1.0,
                    "width": 0.9, "height": 2.1, "sill": 0.0 }],
     "slabs": [{ "id": 4, "level_id": 1, "outline": [[0, 0], [4, 0], [4, 3], [0, 3]],
-                "thickness": 0.15 }]
+                "thickness": 0.15 }],
+    "room_names": [{ "id": 5, "level_id": 1, "at": [2, 1], "name": "Kitchen" }]
   }
 }
 ```
@@ -24,12 +25,13 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 
 - A file of another `file_type`, or with a higher `min_reader_version` than the program supports, is refused.
 - Unknown fields at the top level, in `building`, in levels, walls, openings and slabs are kept and written back.
-- Saving keeps the previous file as `<name>.maurer.bak`. The first save over an older format also keeps `<name>.maurer.v<old schema>.bak`, such as `.v1.bak` or `.v2.bak`.
+- Saving keeps the previous file as `<name>.maurer.bak`. The first save over an older format also keeps `<name>.maurer.v<old schema>.bak`, such as `.v1.bak` or `.v2.bak`; a copy that already exists is not replaced.
 - `offset` is measured from the wall start to the middle of the opening; `sill` from the foot of the wall.
 - `min_reader_version` is 4 when the file has slabs, else 3 when it has several levels, else 2 when it has openings, else 1.
 - A slab's `outline` is its corners in order, clockwise or not, at least three of them; its sides do not cross or touch. Its top is at the elevation of its level.
 - From a file of a newer schema, `schema_version` and `min_reader_version` are kept when saving.
 - A slab with `start` and `end` and no `outline` is read as a rectangle. 0.3 writes these into a version 4 file that had no slabs.
+- A room name is pinned at `at` and belongs to the room that holds that spot; rooms themselves are not saved. Names of a level that no longer exists are dropped. They do not raise `min_reader_version`: versions 0.3 and 0.4 keep them without showing them.
 - IDs are unique across levels, walls and openings, and there is at least one level.
 - A change to the format needs a new `schema_version` and a migration with a test.
 
@@ -41,6 +43,7 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 | 2 | Added `openings` (doors and windows). Files with openings need version 2: 0.1 could shrink a wall under them |
 | 3 | Added `slabs`. Files with slabs or several levels need version 3 |
 | 4 | A slab's `start` and `end` became `outline`, so it can have any shape. Files with slabs need version 4 |
+| 5 | Added `room_names` |
 
 ## Recovery copies
 

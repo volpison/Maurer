@@ -10,17 +10,18 @@ from pathlib import Path
 
 from maurer.core import openings as opening_rules
 from maurer.core import slabs as slab_rules
-from maurer.core.model import Level, Opening, Project, Slab, Wall
+from maurer.core.model import Level, Opening, Project, RoomName, Slab, Wall
 
 FILE_TYPE = "maurer-project"
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 _ROOT = {"file_type", "schema_version", "min_reader_version", "building"}
-_BUILDING = {"next_id", "levels", "walls", "openings", "slabs"}
+_BUILDING = {"next_id", "levels", "walls", "openings", "slabs", "room_names"}
 _LEVEL = {"id", "name", "elevation"}
 _WALL = {"id", "level_id", "start", "end", "thickness", "height"}
 _OPENING = {"id", "wall_id", "kind", "offset", "width", "height", "sill"}
 _SLAB = {"id", "level_id", "outline", "thickness"}
+_ROOM_NAME = {"id", "level_id", "at", "name"}
 
 
 class ProjectFileError(Exception):
@@ -64,7 +65,12 @@ def _from_3_to_4(data: dict) -> dict:
     return {**data, "schema_version": 4, "building": {**data["building"], "slabs": slabs}}
 
 
-_MIGRATIONS = {1: _from_1_to_2, 2: _from_2_to_3, 3: _from_3_to_4}
+def _from_4_to_5(data: dict) -> dict:
+    """Version 5 added room names."""
+    return {**data, "schema_version": 5, "building": {"room_names": [], **data["building"]}}
+
+
+_MIGRATIONS = {1: _from_1_to_2, 2: _from_2_to_3, 3: _from_3_to_4, 4: _from_4_to_5}
 
 
 def _needed_reader(project: Project) -> int:
@@ -98,6 +104,9 @@ def to_dict(project: Project) -> dict:
     slabs = [{**s.extra, "id": s.id, "level_id": s.level_id,
               "outline": [list(p) for p in s.outline], "thickness": s.thickness}
              for s in project.slabs.values()]
+    # Older versions keep these untouched without showing them, so they ask for no newer reader.
+    room_names = [{**n.extra, "id": n.id, "level_id": n.level_id, "at": list(n.at),
+                   "name": n.name} for n in project.room_names.values()]
     return {
         **project.extra,
         "file_type": FILE_TYPE,
@@ -106,7 +115,8 @@ def to_dict(project: Project) -> dict:
         "min_reader_version": max(_needed_reader(project),
                                   project.extra.get("min_reader_version", 1)),
         "building": {**project.building_extra, "next_id": project.next_id,
-                     "levels": levels, "walls": walls, "openings": openings, "slabs": slabs},
+                     "levels": levels, "walls": walls, "openings": openings, "slabs": slabs,
+                     "room_names": room_names},
     }
 
 
@@ -160,13 +170,24 @@ def from_dict(data) -> Project:
                 raise ValueError("impossible slab")
             _new_id(slab.id, levels, walls, openings, slabs)
             slabs[slab.id] = slab
-        ids = (*levels, *walls, *openings, *slabs)
+        room_names = {}
+        for item in building["room_names"]:
+            at = tuple(_number(v) for v in item["at"])
+            tag = RoomName(int(item["id"]), int(item["level_id"]), at, str(item["name"]),
+                           _unknown(item, _ROOM_NAME))
+            if len(at) != 2 or not tag.name.strip():
+                raise ValueError("impossible room name")
+            _new_id(tag.id, levels, walls, openings, slabs, room_names)
+            if tag.level_id in levels:  # 0.4 deletes a level without knowing about its names
+                room_names[tag.id] = tag
+        ids = (*levels, *walls, *openings, *slabs, *room_names)
         next_id = max([int(building["next_id"]), *(i + 1 for i in ids)])
         extra = _unknown(data, _ROOT)
         if int(data["schema_version"]) > SCHEMA_VERSION:
             extra["schema_version"] = int(data["schema_version"])
             extra["min_reader_version"] = int(data["min_reader_version"])
-        return Project(levels, walls, next_id, extra, _unknown(building, _BUILDING), openings, slabs)
+        return Project(levels, walls, next_id, extra, _unknown(building, _BUILDING), openings, slabs,
+                       room_names)
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         raise ProjectFileError(
             "This project file is damaged. Try the .bak file next to it.") from error

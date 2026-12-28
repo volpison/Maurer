@@ -45,6 +45,14 @@ class RoomTests(unittest.TestCase):
         self.assertFalse(rooms.fits(room, 1.0, 0.3))
         self.assertFalse(rooms.fits(room, 4.0, 0.15))
 
+    def test_label_box_must_not_cover_a_small_inner_enclosure(self):
+        column = loop((5.8, 3.6), (6.2, 3.6), (6.2, 3.9), (5.8, 3.9))
+        room = max(build(*loop((0, 0), (12, 0), (12, 6), (0, 6)), *column), key=lambda r: r.area)
+        self.assertTrue(rooms.fits(room, 1.0, 0.2))
+        # A box over the column, big enough for the column to sit between sampled points.
+        _x, y = room.label
+        self.assertFalse(rooms.fits(room, 10, 2 * abs(3.75 - y) * 1.5))
+
     def test_wall_too_short_to_measure_is_ignored(self):
         project = Project()
         for line in BOX:
