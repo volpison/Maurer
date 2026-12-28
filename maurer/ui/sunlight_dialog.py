@@ -24,6 +24,7 @@ from maurer.geom import sunlight
 
 NOTE = ("Direct sun through the open window spaces under a clear sky. Clouds, glass, the light "
         "of the sky and reflections are not counted. Use it to compare windows, rooms and seasons.")
+SPARE = 24  # pixels added to each column of text
 
 
 def _room_text(project: Project, window: sunlight.Window) -> str:
@@ -44,7 +45,13 @@ def _table(headers, rows) -> QTableWidget:
             if value[:1].isdigit():
                 item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             table.setItem(r, c, item)
-    table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+    # The user can drag the column edges. Text columns start wider than the text, because some
+    # styles (Windows 11) pad the cells more than Qt's own measure and would cut it off.
+    table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+    table.resizeColumnsToContents()
+    for column in range(table.columnCount()):
+        if rows and not rows[0][column][:1].isdigit():  # numbers have room under their header
+            table.setColumnWidth(column, table.columnWidth(column) + SPARE)
     return table
 
 

@@ -191,6 +191,10 @@ window.history.project.site = kept
 # The sunlight table: a row points out its window in the plan, and closing puts things back.
 def read_table(dialog):
     assert dialog.year_table.columnCount() == 14, "not twelve months"
+    for table in (dialog.day_table, dialog.year_table):
+        width = table.columnWidth(0)
+        table.horizontalHeader().resizeSection(0, width + 50)
+        assert table.columnWidth(0) == width + 50, "the column cannot be widened"
     if dialog.day_table.rowCount():
         dialog.day_table.setCurrentCell(0, 0)
         assert window.plan.selected in window.history.project.openings, "window not shown"
