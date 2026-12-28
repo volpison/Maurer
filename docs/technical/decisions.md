@@ -6,7 +6,8 @@
 - **Undo by copying the project.** Cheap at this size, with no per-command code.
 - **No autosave in 0.1.** Undo, the close prompt and the `.bak` file cover the first slice; autosave is on the roadmap.
 - **Openings are pieces left out.** A wall is built as pieces around its doors and windows, so no 3D boolean operations are needed.
-- **Slabs are rectangles with their top at the level.** Simple to draw and to check; a roof is a slab on a higher level. Any shape and room detection come later.
+- **Slabs are flat, with their top at the level.** A roof is a slab on a higher level; sloped roofs are not supported.
+- **A slab is one outline whose sides do not cross.** It can have any shape, but no holes (stair openings are left for later). Rectangles from older files become four-corner outlines.
 - **Joints are geometry, not data.** Corners are worked out from the wall ends each time, so the file format is unchanged. Walls that cross without a shared end are not joined. Totals stay measured along centre lines.
 - **Autosave writes a recovery copy, never the user's file.** Saving stays a deliberate act. The copy is made 5 seconds after a change; a lock file tells a crashed window's copy from a running one's.
 - **OpenGL is tried before the 3D widget is made.** A `QOpenGLWidget` on a broken driver can spoil the whole window, so a label stands in for it. A driver that fails while Maurer is running is not covered.

@@ -70,9 +70,19 @@ def click(point, button=Qt.LeftButton):
     QTest.mouseClick(window.plan, button, Qt.NoModifier, window.plan.to_screen(point).toPoint())
 
 
+# An L-shaped floor, corner by corner: a crossing corner is refused, the first one closes it.
 window.choose_tool("slab")
+for corner in [(0, 0), (6, 0), (6, 2)]:
+    click(corner)
+click((3, -1))
+assert len(window.plan.corners) == 3, "a crossing side was accepted"
+for corner in [(3, 2), (3, 4), (0, 4)]:
+    click(corner)
+QTest.keyClick(window.plan, Qt.Key_Backspace)
+click((0, 4))
 click((0, 0))
-click((6, 4))
+floor = next(iter(window.history.project.slabs.values()))
+assert len(floor.outline) == 6 and not window.plan.corners, f"L-shaped floor: {floor.outline}"
 window.add_level()
 before = window.level_bar.elevation.value()
 window.level_bar.elevation.stepUp()
@@ -84,8 +94,17 @@ click((6, 0))
 window.plan.cancel()
 window.add_level()
 window.choose_tool("slab")
-click((0, 0))
-click((6, 4))
+# Removing the first corner while the button is still down must not end in a rectangle.
+ends = [window.plan.to_screen(p).toPoint() for p in ((8, 3), (10, 4))]
+QTest.mousePress(window.plan, Qt.LeftButton, Qt.NoModifier, ends[0])
+QTest.keyClick(window.plan, Qt.Key_Backspace)
+assert window.plan._pressed is None, "drag kept without a corner"
+QTest.mouseRelease(window.plan, Qt.LeftButton, Qt.NoModifier, ends[1])
+# Dragging draws a rectangle.
+ends = [window.plan.to_screen(p).toPoint() for p in ((0, 0), (6, 4))]
+QTest.mousePress(window.plan, Qt.LeftButton, Qt.NoModifier, ends[0])
+QTest.mouseMove(window.plan, ends[1])
+QTest.mouseRelease(window.plan, Qt.LeftButton, Qt.NoModifier, ends[1])
 click((3, 2), Qt.RightButton)
 project = window.history.project
 assert (len(project.levels), len(project.slabs)) == (3, 2), "levels or slabs missing"
@@ -94,8 +113,12 @@ window.upper_hidden.setChecked(True)
 window.choose_level(1)
 # A click just outside a corner takes the outer face of the walls.
 click((-0.1, -0.1))
-assert window.plan.start == (-0.075, -0.075), f"outer corner not snapped: {window.plan.start}"
+assert window.plan.corners == [(-0.075, -0.075)], f"corner not snapped: {window.plan.corners}"
 window.plan.cancel()
+for corner in [(8, 0), (10, 0), (8, 2)]:
+    click(corner)
+QTest.keyClick(window.plan, Qt.Key_Return)
+assert len(window.history.project.slabs) == 3, "Enter did not close the slab"
 assert window.view.top == 0.0, "upper levels not hidden"
 window.upper_hidden.setChecked(False)
 window.view.frame_all()

@@ -8,6 +8,8 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 - Autosave: unsaved work is kept in a recovery copy and offered back after a crash.
 - Rooms: closed spaces show their floor area, and the status bar adds them up.
+- Slabs of any shape: click the corners one by one. Drag for a rectangle.
+- Projects from 0.3 open as before. The first save over one keeps a copy ending in `.v3.bak`.
 
 ### Changed
 

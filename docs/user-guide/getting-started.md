@@ -20,7 +20,9 @@ To move one, delete it and place it again.
 
 - **Add level** puts a new level on top and switches to it. Its **Elevation** can be changed.
 - The level below shows as dashed lines, and new walls snap to its corners.
-- Choose **Slab** (key 4), click one corner, then the opposite one. The top of a slab is at its level's elevation.
+- Choose **Slab** (key 4) and click its corners one by one. Click the first corner again, or press **Enter**, to finish. **Backspace** removes the last corner; right-click or Esc cancels.
+- For a rectangle, drag from one corner to the opposite one.
+- The top of a slab is at its level's elevation. Its sides cannot cross or touch.
 - Slab corners snap to wall corners. Click just outside a corner to reach the outer face, or on the corner itself for the centre line.
 - A floor is a slab on the ground level. A roof is a slab on a level above the last walls.
 - **Hide upper levels in 3D** (key H) shows only the current level and those below.
@@ -48,4 +50,4 @@ When the graphics driver is not working, for example after it crashed, Maurer sh
 
 ## Save your work
 
-Use **File → Save**. Maurer never saves over your project by itself. While you have unsaved changes it keeps a separate recovery copy, a few seconds behind your work. If Maurer closes unexpectedly, it offers to **Restore** that copy the next time it starts. If you saved the file again after that copy was made, the restored work opens as an untitled project, so your newer file is not replaced by accident. The previous save is kept next to your project with `.bak` added to its name; to go back to it, copy it and remove `.bak` from the copy's name.
+Use **File → Save**. Maurer never saves over your project by itself. While you have unsaved changes it keeps a separate recovery copy, a few seconds behind your work. If Maurer closes unexpectedly, it offers to **Restore** that copy the next time it starts. If you saved the file again after that copy was made, the restored work opens as an untitled project, so your newer file is not replaced by accident. The previous save is kept next to your project with `.bak` added to its name; to go back to it, copy it and remove `.bak` from the copy's name. A project with slabs saved by this version cannot be opened by Maurer 0.3, and neither can its `.bak`. To go back to 0.3, use the copy ending in `.v3.bak`, made the first time a 0.3 project was saved over; it does not have your later changes.

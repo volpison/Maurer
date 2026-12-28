@@ -2,10 +2,9 @@
 
 ## Next
 
-1. Slabs of any shape
-2. Room names
-3. Warn when the file changed on disk since it was opened
-4. North direction and sun study
+1. Room names
+2. Warn when the file changed on disk since it was opened
+3. North direction and sun study
 
 ## Later
 

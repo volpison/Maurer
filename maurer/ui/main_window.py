@@ -66,6 +66,7 @@ class MainWindow(QMainWindow):
         self.plan.opening_placed.connect(self.place_opening)
         self.properties.changed.connect(self.set_property)
         self.plan.slab_drawn.connect(self.draw_slab)
+        self.plan.refused.connect(lambda text: self.statusBar().showMessage(text, 5000))
         self.level_bar.chosen.connect(self.choose_level)
         self.level_bar.add_asked.connect(self.add_level)
         self.level_bar.remove_asked.connect(self.remove_level)
@@ -155,10 +156,10 @@ class MainWindow(QMainWindow):
                        self.wall_size["height"], self.plan.level)
         self.refresh()
 
-    def draw_slab(self, start, end):
+    def draw_slab(self, outline):
         self.history.remember()
         self.plan.selected = None
-        slabs.add(self.history.project, self.plan.level, start, end,
+        slabs.add(self.history.project, self.plan.level, outline,
                   self.plan.sizes["slab"]["thickness"])
         self.refresh()
 

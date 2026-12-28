@@ -24,7 +24,8 @@ class LevelTests(unittest.TestCase):
         self.project = Project()
         walls.add_wall(self.project, (0, 0), (4, 0), 0.15, 2.8)
         self.upper = levels.add(self.project)
-        self.slab = slabs.add(self.project, self.upper.id, (4, 3), (0, 0))
+        self.slab = slabs.add(self.project, self.upper.id,
+                              slabs.rectangle((4, 3), (0, 0)))
 
     def test_new_level_sits_above_the_walls_and_a_slab(self):
         self.assertAlmostEqual(self.upper.elevation, 2.95)
@@ -50,7 +51,7 @@ class LevelTests(unittest.TestCase):
 
     def test_round_trip_needs_the_new_reader(self):
         data = project_file.to_dict(self.project)
-        self.assertEqual((data["schema_version"], data["min_reader_version"]), (3, 3))
+        self.assertEqual((data["schema_version"], data["min_reader_version"]), (4, 4))
         self.assertEqual(project_file.from_dict(data), self.project)
         data["building"]["slabs"][0]["level_id"] = 99
         with self.assertRaises(ProjectFileError):
