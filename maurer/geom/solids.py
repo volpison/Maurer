@@ -133,7 +133,8 @@ def slab_mesh(slab: Slab, elevation: float) -> np.ndarray:
     return _prism(outline, elevation - slab.thickness, elevation)
 
 
-def project_mesh(project: Project, top: float | None = None) -> np.ndarray:
+def project_mesh(project: Project, top: float | None = None,
+                 dtype=np.float32) -> np.ndarray:
     """Everything, or only the levels whose elevation is not above top."""
     shown = {i for i, level in project.levels.items()
              if top is None or level.elevation <= top}
@@ -143,4 +144,4 @@ def project_mesh(project: Project, top: float | None = None) -> np.ndarray:
               for w in project.walls.values() if w.level_id in shown]
     meshes += [slab_mesh(s, project.levels[s.level_id].elevation)
                for s in project.slabs.values() if s.level_id in shown]
-    return np.vstack(meshes).astype(np.float32) if meshes else np.empty((0, 6), np.float32)
+    return np.vstack(meshes).astype(dtype) if meshes else np.empty((0, 6), dtype)

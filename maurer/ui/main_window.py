@@ -8,7 +8,6 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
-    QApplication,
     QFileDialog,
     QInputDialog,
     QLabel,
@@ -206,15 +205,14 @@ class MainWindow(QMainWindow):
         site = self.history.project.site
         if site is None:
             return
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            dialog = SunlightDialog(self.history.project, site,
-                                    self.sun_bar.moment().date(), self)
-        finally:
-            QApplication.restoreOverrideCursor()
+        dialog = SunlightDialog(self.history.project, site, self.sun_bar.moment().date(), self)
+        if dialog.cancelled:
+            dialog.deleteLater()
+            return
         before = self.plan.level, self.plan.selected
         dialog.window_chosen.connect(self._point_out)
         dialog.exec()
+        dialog.deleteLater()
         self.plan.level, self.plan.selected = before
         self.refresh()
 

@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Nick Volpison (aka Nelson Volpiano Neto) and contributors
 # SPDX-License-Identifier: MIT
 import unittest
+from dataclasses import replace
 from datetime import date
 
 from maurer.core import openings, sun
@@ -46,6 +47,33 @@ class SunlightTests(unittest.TestCase):
         project.walls = walls_left
         project.openings = {i: o for i, o in project.openings.items() if o.wall_id in walls_left}
         self.assertEqual(sunlight.windows(project), ([], 3))
+
+    def test_a_very_narrow_room_still_counts(self):
+        corners = [(0, 0), (4, 0), (4, 0.23), (0, 0.23)]
+        built = {i + 2: Wall(i + 2, 1, a, b, 0.2, 2.8)
+                 for i, (a, b) in enumerate(zip(corners, corners[1:] + corners[:1], strict=True))}
+        project = Project(walls=built, next_id=30)
+        for wall in (2, 4):
+            openings.add(project, openings.draft(project, wall, "window", 2.0))
+        self.assertEqual((len(sunlight.windows(project)[0]), sunlight.windows(project)[1]), (2, 0))
+
+    def test_the_same_far_from_the_origin(self):
+        near, far = room(), room()
+        far.walls = {i: replace(w, start=(w.start[0] + 1e6, w.start[1] + 1e6),
+                                end=(w.end[0] + 1e6, w.end[1] + 1e6))
+                     for i, w in far.walls.items()}
+        here, there = measure(near, DECEMBER), measure(far, DECEMBER)
+        for side, result in here.items():
+            self.assertAlmostEqual(result.hours, there[side].hours, delta=0.2)
+            self.assertAlmostEqual(result.energy, there[side].energy, delta=0.02)
+
+    def test_the_study_reports_progress_and_can_be_stopped(self):
+        project = room()
+        seen, _others = sunlight.windows(project)
+        calls = []
+        sunlight.study(project, HOUSE, seen, [JUNE, DECEMBER], lambda *a: calls.append(a) or True)
+        self.assertEqual(calls[-1], (8, 8))
+        self.assertIsNone(sunlight.study(project, HOUSE, seen, [JUNE], lambda *_: False))
 
     def test_seasons_south_of_the_equator(self):
         june, december = measure(room(), JUNE), measure(room(), DECEMBER)

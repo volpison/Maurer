@@ -56,7 +56,7 @@ def windows(project: Project) -> tuple[list[Window], int]:
         along = (end - start) / np.linalg.norm(end - start)
         side = np.array([-along[1], along[0]])
         centre = np.array(openings.centre(wall, o.offset))
-        reach = wall.thickness / 2 + 0.05
+        reach = wall.thickness / 2 + 10 * rooms.TOLERANCE  # just past the face
         behind = [next((room for room in floors[wall.level_id]
                         if rooms.contains(room, tuple(centre + sign * side * reach))), None)
                   for sign in (1, -1)]
@@ -115,12 +115,17 @@ def _sky(site: Site, day: date) -> list:
     return found
 
 
-def study(project: Project, site: Site, seen: list[Window], days) -> list[list[Sunlight]]:
-    """For each window, its sunlight on each of the days."""
-    triangles = project_mesh(project)[:, :3].astype(float).reshape(-1, 3, 3)
+def study(project: Project, site: Site, seen: list[Window], days,
+          keep_going=None) -> list[list[Sunlight]] | None:
+    """For each window, its sunlight on each of the days.
+
+    keep_going(done, total) is called after each window-day; False stops and returns None.
+    """
+    # Full precision: far from the origin, the display's 32 bits would move the walls.
+    triangles = project_mesh(project, dtype=float)[:, :3].reshape(-1, 3, 3)
     skies = [_sky(site, day) for day in days]
     results = []
-    for window in seen:
+    for number, window in enumerate(seen):
         blockers = _Blockers(triangles, window)
         out = np.array([*window.out, 0.0])
         row = []
@@ -134,6 +139,9 @@ def study(project: Project, site: Site, seen: list[Window], days) -> list[list[S
                 steps += share > 0
                 energy += power * facing * share * window.area
             row.append(Sunlight(steps * STEP / 60, energy * STEP / 60 / 1000))
+            if keep_going and not keep_going(number * len(skies) + len(row),
+                                             len(seen) * len(skies)):
+                return None
         results.append(row)
     return results
 
