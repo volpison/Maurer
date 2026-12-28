@@ -25,7 +25,7 @@ A `.maurer` file is UTF-8 JSON. Lengths are in metres.
 
 - A file of another `file_type`, or with a higher `min_reader_version` than the program supports, is refused.
 - Unknown fields at the top level, in `building`, in levels, walls, openings and slabs are kept and written back.
-- Saving keeps the previous file as `<name>.maurer.bak`. The first save over an older format also keeps `<name>.maurer.v<old schema>.bak`, such as `.v1.bak` or `.v2.bak`.
+- Saving keeps the previous file as `<name>.maurer.bak`. The first save over an older format also keeps `<name>.maurer.v<old schema>.bak`, such as `.v1.bak` or `.v2.bak`; a copy that already exists is not replaced.
 - `offset` is measured from the wall start to the middle of the opening; `sill` from the foot of the wall.
 - `min_reader_version` is 4 when the file has slabs, else 3 when it has several levels, else 2 when it has openings, else 1.
 - A slab's `outline` is its corners in order, clockwise or not, at least three of them; its sides do not cross or touch. Its top is at the elevation of its level.

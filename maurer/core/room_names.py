@@ -13,6 +13,11 @@ from maurer.core.model import Point, Project, RoomName
 MAX_LENGTH = 60
 
 
+def clean(name: str) -> str:
+    """The name as it is kept: no spaces around it, and not too long."""
+    return name.strip()[:MAX_LENGTH].rstrip()
+
+
 def inside(project: Project, level_id: int, room: rooms.Room) -> list[RoomName]:
     """The names pinned in this room, oldest first. The first one is shown."""
     return sorted((n for n in project.room_names.values()
@@ -23,7 +28,7 @@ def inside(project: Project, level_id: int, room: rooms.Room) -> list[RoomName]:
 def give(project: Project, level_id: int, room: rooms.Room, at: Point, name: str) -> None:
     """Name the room, replacing any names it had. An empty name removes them."""
     found = inside(project, level_id, room)
-    name = name.strip()[:MAX_LENGTH]
+    name = clean(name)
     for extra in found[1 if name else 0:]:
         del project.room_names[extra.id]
     if not name:

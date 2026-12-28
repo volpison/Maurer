@@ -171,7 +171,7 @@ class MainWindow(QMainWindow):
         old = found[0].name if found else ""
         name, accepted = QInputDialog.getText(
             self, "Room name", "Name of this room (leave empty to remove it):", text=old)
-        name = name.strip()[:room_names.MAX_LENGTH]
+        name = room_names.clean(name)
         if not accepted or name == old:
             return
         self.history.remember()

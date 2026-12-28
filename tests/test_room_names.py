@@ -30,6 +30,9 @@ class RoomNameTests(unittest.TestCase):
         room_names.give(project, 1, room, (1, 1), " ")
         self.assertEqual(project.room_names, {})
 
+    def test_a_long_name_is_cut_without_a_trailing_space(self):
+        self.assertEqual(room_names.clean("A" * 59 + " B"), "A" * 59)
+
     def test_names_follow_the_spot_when_rooms_split_and_merge(self):
         project = house()
         room_names.give(project, 1, only_room(project), (1, 1), "Kitchen")
