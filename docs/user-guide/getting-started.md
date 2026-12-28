@@ -40,6 +40,15 @@ If the file was changed by another program or window since you opened or saved i
 
 Choose **Edit → Location and north…** and enter the latitude, longitude, time zone and the direction of north. South and west are negative. North is measured clockwise from the top of the plan: 0° means the top is north, 90° means north is to the right. The plan then shows a north arrow. A map service on the web gives the latitude and longitude of an address.
 
+## Sun and shadows
+
+Turn on **Sun and shadows** (View menu or toolbar), then pick a date and drag the time slider. The 3D view shows the ground and the shadows for that moment, and the bar says how high the sun is and in which direction. If no location is set yet, Maurer asks for it first.
+
+- The time is the clock time of your time zone. Summer time is not applied.
+- Maurer has no roof yet. To see the light inside rooms as with a closed ceiling, add a level above, draw a slab over the walls, go back to the lower level and choose **Hide upper levels in 3D**. Hidden levels still cast their shadows.
+- The ground is flat, just under the lowest wall or floor slab. Neighbouring buildings and trees are not considered, and the air's bending of light near sunrise and sunset is left out.
+- Nothing here is saved in the project.
+
 ## Change or delete
 
 - Right-click a wall, door, window or slab to select it (finish or cancel any wall or slab you are drawing first).

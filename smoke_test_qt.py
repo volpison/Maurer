@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 from maurer.storage import project_file
 from maurer.ui.main_window import MainWindow
 from maurer.ui.site_dialog import SiteDialog
+from maurer.ui.view3d import View3D
 
 app = QApplication(sys.argv[:1])
 window = MainWindow()
@@ -155,6 +156,36 @@ with patch.object(SiteDialog, "exec", fill):
     window.history.mark_saved()
     window.edit_site()
     assert not window.history.unsaved, "the same values counted as a change"
+
+# The sun study: the bar appears, the sun moves with the time, and nothing is changed.
+window.sun_shown.setChecked(True)
+drawn = []
+if isinstance(window.view, View3D):
+    real = window.view._draw_shadow_map
+    window.view._draw_shadow_map = lambda: drawn.append(True) or real()
+window.sun_bar.time.setValue(12 * 12)
+app.processEvents()
+window.view.grab()
+assert drawn or not isinstance(window.view, View3D), "no shadow pass"
+assert not window.sun_bar.isHidden() and "high" in window.sun_bar.info.text(), "no sun at noon"
+assert not getattr(window.view, "shadows_failed", False), "the shadow map was not made"
+window.sun_bar.time.setValue(0)
+window.view.grab()
+assert "below the horizon" in window.sun_bar.info.text(), "sun up at midnight"
+assert not window.history.unsaved, "looking at the sun counted as a change"
+window.sun_shown.setChecked(False)
+assert window.sun_bar.isHidden(), "the sun bar stayed"
+
+# Asking for the sun without a location keeps what was being drawn.
+kept = window.history.project.site
+window.history.project.site = None
+window.plan.start = (1.0, 1.0)
+with patch.object(SiteDialog, "exec", return_value=False):
+    window.sun_shown.setChecked(True)
+assert not window.sun_shown.isChecked(), "the study stayed on without a location"
+assert window.plan.start == (1.0, 1.0), "the drawing was lost"
+window.plan.cancel()
+window.history.project.site = kept
 
 # A file changed elsewhere is not written over without asking.
 with tempfile.TemporaryDirectory() as folder:

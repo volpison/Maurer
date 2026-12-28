@@ -6,7 +6,8 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ### Added
 
-- **Edit → Location and north…** records where the building stands; the plan then shows a north arrow. This prepares the sun study.
+- **View → Sun and shadows** shows where the sun is on any date and time, with its shadows in the 3D view.
+- **Edit → Location and north…** records where the building stands; the plan then shows a north arrow.
 - Projects from 0.5 open as before. The first save over one keeps a copy ending in `.v5.bak`, unless there is one already.
 
 ## [0.5.0] - 2026-12-28
