@@ -4,6 +4,8 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
 ### Added
 
 - Autosave: unsaved work is kept in a recovery copy and offered back after a crash.
