@@ -18,9 +18,9 @@ class KeepCopyError(ProjectFileError):
     """The copy cannot be restored now, but may be later, so it must stay as it is."""
 
 
-def write(path, project: Project, original: str | None) -> None:
+def write(path, project: Project, original: str | None, mark: str | None = None) -> None:
     """Replace the recovery copy in one step. The user's own file is never touched."""
-    data = {"file_type": FILE_TYPE, "original": original,
+    data = {"file_type": FILE_TYPE, "original": original, "original_mark": mark,
             "project": project_file.to_dict(project)}
     try:
         Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -29,6 +29,15 @@ def write(path, project: Project, original: str | None) -> None:
     except OSError as error:
         raise ProjectFileError(
             "The recovery copy could not be written. Save your project now.") from error
+
+
+def original_mark(path) -> str | None:
+    """The mark the original file had when this work was based on it, if the copy says."""
+    try:
+        found = json.loads(Path(path).read_bytes().decode("utf-8"))["original_mark"]
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        return None  # copies from 0.4 and earlier do not say
+    return found if isinstance(found, str) else None
 
 
 def read(path) -> tuple[Project, str | None]:

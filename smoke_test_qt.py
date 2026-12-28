@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QInputDialog
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 
 from maurer.storage import project_file
 from maurer.ui.main_window import MainWindow
@@ -137,4 +137,19 @@ if len(sys.argv) > 1:
     window.grab().save(sys.argv[1])
 window.history.mark_saved()  # close without the "unsaved" question
 window.close()
+# A file changed elsewhere is not written over without asking.
+with tempfile.TemporaryDirectory() as folder:
+    target = Path(folder) / "shared.maurer"
+    assert window._write(str(target)), "not saved"
+    target.write_bytes(target.read_bytes() + b"\n")
+    outside = target.read_bytes()
+    window.draw_wall((20, 0), (24, 0))
+    with patch.object(window, "_ask_overwrite", return_value=QMessageBox.Cancel) as asked:
+        assert not window.save(), "saved although cancelled"
+    assert asked.called and target.read_bytes() == outside, "outside change overwritten"
+    with patch.object(window, "_ask_overwrite", return_value=QMessageBox.Save):
+        assert window.save(), "not saved over"
+    with patch.object(window, "_ask_overwrite") as asked:
+        assert window.save() and not asked.called, "asked again after saving"
+
 print("smoke test passed")

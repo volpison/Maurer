@@ -34,6 +34,8 @@ When walls close off a space, Maurer shows it in pale green with its floor area,
 
 To name a room, choose **Room name** (key 5) and click inside it. Click a named room again to rename it, or leave the name empty to remove it. The name stays where you clicked: if a new wall divides the room, it goes with that side. If walls are removed so that two named rooms become one, the older name shows.
 
+If the file was changed by another program or window since you opened or saved it, **Save** asks first: **Save over it**, **Save as…** to keep both, or **Cancel**.
+
 ## Change or delete
 
 - Right-click a wall, door, window or slab to select it (finish or cancel any wall or slab you are drawing first).

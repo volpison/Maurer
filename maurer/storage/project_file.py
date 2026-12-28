@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MIT
 """The .maurer file format. See docs/technical/file-format.md."""
 
+import hashlib
 import json
 import math
 import os
@@ -193,15 +194,34 @@ def from_dict(data) -> Project:
             "This project file is damaged. Try the .bak file next to it.") from error
 
 
-def load(path) -> Project:
+def _mark_of(data: bytes) -> str:
+    """Tells one content of a file from another."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def mark(path) -> str | None:
+    """The mark of what the file holds now; None when there is no file to read."""
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return _mark_of(Path(path).read_bytes())
+    except OSError:
+        return None
+
+
+def load_marked(path) -> tuple[Project, str]:
+    """The project and the mark of exactly the content it was read from."""
+    try:
+        content = Path(path).read_bytes()
+        data = json.loads(content.decode("utf-8"))
     except OSError as error:
         raise ProjectFileError("The file could not be read. Check that it still exists.") from error
     except (ValueError, RecursionError) as error:
         raise ProjectFileError(
             "This project file is damaged. Try the .bak file next to it.") from error
-    return from_dict(data)
+    return from_dict(data), _mark_of(content)
+
+
+def load(path) -> Project:
+    return load_marked(path)[0]
 
 
 def _schema_of(data: bytes) -> int | None:
@@ -261,8 +281,8 @@ def _replace_keeping_backups(path: Path, data: bytes) -> None:
         raise
 
 
-def save(project: Project, path) -> None:
-    """Keep the previous file as .bak, then replace it in one step."""
+def save(project: Project, path) -> str:
+    """Keep the previous file as .bak, then replace it in one step. Returns the new mark."""
     path = Path(path)
     data = json.dumps(to_dict(project), indent=2).encode("utf-8")
     try:
@@ -273,3 +293,4 @@ def save(project: Project, path) -> None:
     except OSError as error:
         raise ProjectFileError(
             "The project could not be saved. Try another folder with Save as.") from error
+    return _mark_of(data)
