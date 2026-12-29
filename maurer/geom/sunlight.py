@@ -60,7 +60,7 @@ def windows(project: Project) -> tuple[list[Window], int]:
         reach = wall.thickness / 2 + 10 * rooms.TOLERANCE  # just past the face
         middle = (np.arange(GRID) + 0.5) / GRID
         # The middle may sit on a partition, so look beside it too, nearest first.
-        for share in (0.5, *sorted(middle, key=lambda m: abs(m - 0.5))):
+        for share in (0.5, *sorted(middle, key=lambda m: abs(m - 0.5)), 0.01, 0.99):
             spot = centre + (share - 0.5) * o.width * along
             behind = [next((room for room in floors[wall.level_id]
                             if rooms.contains(room, tuple(spot + sign * side * reach))), None)

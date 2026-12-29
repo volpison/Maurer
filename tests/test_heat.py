@@ -151,6 +151,27 @@ class RoomTests(unittest.TestCase):
             self.assertAlmostEqual(side.surfaces.glass, 0.9 * 1.2)
             self.assertGreater(side.sun, 0)
 
+    def test_one_window_can_face_two_ways(self):
+        # The wall along y = 0 has a room above it on the left and below it on the right.
+        ends = [((0, 0), (8, 0)), ((0, 0), (0, 4)), ((0, 4), (4, 4)), ((4, 4), (4, 0)),
+                ((4, 0), (4, -4)), ((4, -4), (8, -4)), ((8, -4), (8, 0))]
+        walls = {i + 2: Wall(i + 2, 1, a, b, 0.2, 2.8) for i, (a, b) in enumerate(ends)}
+        project = Project(walls=walls, next_id=30)
+        opening(project, 2, offset=4.0, width=3.0)
+        left, right = by_x(estimate(project))
+        self.assertAlmostEqual(left.surfaces.glass, right.surfaces.glass)
+        # In June, south of the equator, only the room whose glass looks north gets sun.
+        self.assertEqual(left.sun, 0)  # its glass looks south
+        self.assertGreater(right.sun, 1)
+
+    def test_a_window_wider_than_a_very_thick_partition_is_found(self):
+        project = partitioned(3.0)
+        project.walls[6] = replace(project.walls[6], thickness=1.1)
+        opening(project, 4, offset=3.0, width=1.2)
+        self.assertEqual(sunlight.windows(project)[1], 0)
+        for side in estimate(project):
+            self.assertAlmostEqual(side.surfaces.glass, 0.05 * 1.2)
+
     def test_no_rooms_and_cancelling(self):
         self.assertEqual(estimate(Project()), [])
         self.assertIsNone(heat.estimate(room(), HOUSE, JUNE, 15, 27, thermal.BRICK, False,
