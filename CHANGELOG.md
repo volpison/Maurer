@@ -4,6 +4,8 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-29
+
 ### Added
 
 - **Edit → Edit as text…** changes one wall, door, window or slab as text, for exact values. The text is checked before it is applied, and one Undo takes it back.
