@@ -88,6 +88,25 @@ It is a rough estimate to compare rooms and materials, not to size cooling or to
 - With nothing selected, the boxes set the size of the next element.
 - **Undo** takes back the last change to the building. It does not reset the sizes chosen for the next element.
 
+## Edit as text
+
+For exact values, right-click a wall, door, window or slab, then choose **Edit → Edit as text…** (or press **F4**). You see the element as it is written in the project file:
+
+```json
+{
+  "id": 2,
+  "level_id": 1,
+  "start": [0.0, 0.0],
+  "end": [4.0, 0.0],
+  "thickness": 0.15,
+  "height": 2.8
+}
+```
+
+Change what you need and click **Apply**. Lengths are in metres. A wall's `start` and `end` are points written as `[x, y]`. A slab's `outline` is a list of at least three such corners, like `[[0, 0], [4, 0], [4, 3]]`. A door's or window's `offset` is the distance from the wall's start to its middle, and `sill` is its height above the floor.
+
+If something is wrong, Maurer says what, and nothing changes until you correct it. The `id` cannot be changed. One **Undo** takes back the whole change.
+
 ## Move around
 
 - Plan: drag with the middle button to move, use the wheel to zoom.

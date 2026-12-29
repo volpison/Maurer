@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 from maurer.core import levels, openings, room_names, slabs, sun, walls
 from maurer.core.history import History
 from maurer.core.model import Project
-from maurer.storage import project_file, recovery
+from maurer.storage import element_text, project_file, recovery
 from maurer.ui.autosave import Autosave
 from maurer.ui.heat_dialog import DEFAULTS as HEAT_DEFAULTS
 from maurer.ui.heat_dialog import HeatDialog
@@ -30,6 +30,7 @@ from maurer.ui.properties_bar import PropertiesBar
 from maurer.ui.site_dialog import SiteDialog
 from maurer.ui.sun_bar import SunBar
 from maurer.ui.sunlight_dialog import SunlightDialog
+from maurer.ui.text_dialog import TextDialog
 from maurer.ui.view3d import create_view
 
 FILTER = "Maurer project (*.maurer)"
@@ -111,6 +112,7 @@ class MainWindow(QMainWindow):
             "Edit": [("Undo", QKeySequence.Undo, self.undo),
                      ("Redo", QKeySequence.Redo, self.redo),
                      ("Delete", QKeySequence.Delete, self.delete),
+                     ("Edit as text…", QKeySequence(Qt.Key_F4), self.edit_as_text),
                      ("Location and north…", QKeySequence(), self.edit_site),
                      ("Stop drawing", QKeySequence(Qt.Key_Escape), self.plan.cancel)],
             "View": [("Frame building in 3D", QKeySequence("F"), self.view.frame_all)],
@@ -124,7 +126,7 @@ class MainWindow(QMainWindow):
                 action.setShortcut(shortcut)
                 action.triggered.connect(lambda _checked=False, c=call: c())
                 submenu.addAction(action)
-                if text not in ("Stop drawing", "Location and north…"):  # menu only
+                if text not in ("Stop drawing", "Location and north…", "Edit as text…"):  # menu only
                     bar.addAction(action)
         bar.addSeparator()
         tools = QActionGroup(self)
@@ -243,8 +245,7 @@ class MainWindow(QMainWindow):
 
     def _point_out(self, opening_id):
         """Highlight one window in the plan, on its level."""
-        project = self.history.project
-        self.plan.level = project.walls[project.openings[opening_id].wall_id].level_id
+        self._show_level_of(opening_id)
         self.plan.selected = opening_id
         self.plan.update()
 
@@ -412,16 +413,50 @@ class MainWindow(QMainWindow):
         self.plan.cancel()
         self.refresh()
 
+    def edit_as_text(self):
+        self._commit()
+        project, selected = self.history.project, self.plan.selected
+        if selected is None:
+            self.statusBar().showMessage(
+                "Select a wall, door, window or slab first: right-click it in the plan.", 5000)
+            return
+        kind = (project.openings[selected].kind if selected in project.openings
+                else "wall" if selected in project.walls else "slab")
+        self.plan.cancel()
+        dialog = TextDialog(
+            f"{kind} {selected}", element_text.text(project, selected),
+            lambda written: element_text.apply(project, selected, written), self)
+        accepted = dialog.exec()
+        changed = dialog.result_project
+        dialog.deleteLater()
+        if not accepted or changed == project:
+            return
+        self.history.remember()
+        self.history.project = changed
+        self._show_level_of(selected)  # follow it if it moved to another level
+        self.refresh()
+
+    def _show_level_of(self, element_id):
+        """Show the level the element is on; do nothing when there is no such element."""
+        project = self.history.project
+        if element_id in project.openings:
+            element_id = project.openings[element_id].wall_id
+        found = project.walls.get(element_id) or project.slabs.get(element_id)
+        if found:
+            self.plan.level = found.level_id
+
     def undo(self):
         self._commit()
         self.plan.cancel()
         self.history.undo()
+        self._show_level_of(self.plan.selected)
         self.refresh()
 
     def redo(self):
         self._commit()
         self.plan.cancel()
         self.history.redo()
+        self._show_level_of(self.plan.selected)
         self.refresh()
 
     def _may_discard(self) -> bool:

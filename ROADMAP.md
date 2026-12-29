@@ -7,7 +7,6 @@
 ## Later
 
 - IFC export
-- Edit one element as text (its JSON), for precise values: checked like a file being opened, one undo step per change
 - Port to Rust, if the proof-of-concept works out
 
 ## What Maurer is not

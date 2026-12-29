@@ -18,4 +18,5 @@
 - `core/site.py` holds the limits of the location; `ui/site_dialog.py` asks for it.
 - `core/room_names.py` matches saved names to the rooms found, by the spot each was pinned to.
 - `core/slabs.py` decides which outlines can be a slab; the plan asks it before accepting a corner.
+- `storage/element_text.py` writes one element as it stands in the file, and puts edited text back by checking it with the file loader; `ui/text_dialog.py` shows it.
 - The 3D view uses OpenGL 2.1 so that modest graphics chips can run it.

@@ -18,7 +18,7 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QProgressDialog, QToolTip
 
-from maurer.core import openings
+from maurer.core import levels, openings
 from maurer.core.model import Project, Site, Wall
 from maurer.geom import sunlight
 from maurer.storage import project_file
@@ -26,6 +26,7 @@ from maurer.ui.heat_dialog import HeatDialog
 from maurer.ui.main_window import MainWindow
 from maurer.ui.site_dialog import SiteDialog
 from maurer.ui.sunlight_dialog import SunlightDialog
+from maurer.ui.text_dialog import TextDialog
 from maurer.ui.view3d import View3D
 
 app = QApplication(sys.argv[:1])
@@ -240,6 +241,62 @@ with (patch.object(sunlight, "study", slow_study),
       patch.object(SunlightDialog, "exec") as opened):
     window.sunlight_report()
 assert not opened.called, "the last Cancel click was lost"
+
+# Edit as text: a mistake keeps the window open, a good change is one undo step.
+def edit_text(dialog):
+    written = dialog.text.toPlainText()
+    dialog.show()
+    dialog.text.setPlainText(written.replace('"height"', '"hight"'))
+    dialog.accept()
+    assert dialog.result_project is None and "missing" in dialog.problem.text(), "mistake accepted"
+    assert dialog.isVisible(), "the window closed on a mistake"
+    dialog.text.setPlainText(written.replace('"thickness": 0.', '"thickness": 0.1'))
+    dialog.accept()
+    assert dialog.result_project is not None, dialog.problem.text()
+    return True
+
+
+window.history.mark_saved()
+before = window.history.project
+wall_id = next(iter(before.walls))
+window.plan.level = before.walls[wall_id].level_id
+window.select(wall_id)
+with patch.object(TextDialog, "exec", edit_text):
+    window.edit_as_text()
+assert window.history.project.walls[wall_id] != before.walls[wall_id], "the text was not applied"
+window.undo()
+assert window.history.project == before, "one undo did not take the change back"
+
+
+def raise_level(dialog):
+    written = dialog.text.toPlainText()
+    dialog.text.setPlainText(written.replace(f'"level_id": {first_level}',
+                                             f'"level_id": {other_level}'))
+    dialog.accept()
+    assert dialog.result_project is not None, dialog.problem.text()
+    return True
+
+
+window.history.project = before.copy()
+first_level = before.walls[wall_id].level_id
+other_level = levels.add(window.history.project).id  # empty, so the wall moves freely
+window.history.project.openings.clear()
+window.plan.level = first_level
+window.select(wall_id)
+with patch.object(TextDialog, "exec", raise_level):
+    window.edit_as_text()
+assert window.plan.level == other_level, "the plan did not follow the wall"
+window.undo()
+assert window.plan.level == first_level and window.plan.selected == wall_id, "undo left the plan"
+window.redo()
+assert window.plan.level == other_level, "redo left the plan"
+window.undo()
+window.history.project = before
+
+window.plan.selected = None
+with patch.object(TextDialog, "exec") as opened:
+    window.edit_as_text()
+assert not opened.called, "opened with nothing selected"
 
 # The heat estimate: choices change the table without another study, and are remembered.
 def read_estimate(dialog):
