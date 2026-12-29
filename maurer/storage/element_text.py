@@ -63,18 +63,25 @@ def _parsed(written: str) -> dict:
     return item
 
 
-def _number(value, name: str) -> float:
+def _number(value, name: str, kept=()) -> float:
+    """kept are values the element already has, which the size limit leaves alone."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TextError(f'"{name}" must be a number, without quotes.')
-    if not (math.isfinite(value) and abs(value) <= _FAR):
+    try:
+        number = float(value)
+    except OverflowError:
+        number = math.inf
+    if not math.isfinite(number) or (abs(number) > _FAR and number not in kept):
         raise TextError(f'"{name}" is too large.')
-    return float(value)
+    return number
 
 
-def _point(value, name: str) -> tuple:
+def _point(value, name: str, kept=()) -> tuple:
+    """kept are points the element already has."""
     if not isinstance(value, list) or len(value) != 2:
         raise TextError(f'"{name}" must be two numbers in brackets, like [1.5, 2.0].')
-    return tuple(_number(v, name) for v in value)
+    same = next((point for point in kept if list(point) == value), ())
+    return tuple(_number(v, name, same) for v in value)
 
 
 def _check(project: Project, kind: str, element_id: int, item: dict) -> None:
@@ -91,22 +98,26 @@ def _check(project: Project, kind: str, element_id: int, item: dict) -> None:
     if type(link) is not int or link not in others:
         raise TextError(f'There is no {"wall" if kind == "openings" else "level"} with the '
                         f'"id" in "{_LINK[kind]}".')
-    numbers = {name: _number(item[name], name) for name in _NUMBERS[kind]}
-    points = {name: _point(item[name], name) for name in _POINTS[kind]}
+    # What the file already holds was accepted on opening, so only changes are limited.
+    old = getattr(project, kind)[element_id]
+    numbers = {name: _number(item[name], name, (getattr(old, name),)) for name in _NUMBERS[kind]}
+    points = {name: _point(item[name], name, (getattr(old, name),)) for name in _POINTS[kind]}
     if kind == "openings":
-        if item["kind"] not in openings.DEFAULTS:
+        if not isinstance(item["kind"], str) or item["kind"] not in openings.DEFAULTS:
             raise TextError('"kind" must be "door" or "window".')
     elif kind == "slabs":
         if not isinstance(item["outline"], list):
             raise TextError('"outline" must be a list of corners, like [[0, 0], [4, 0], [4, 3]].')
-        corners = [_point(corner, "outline") for corner in item["outline"]]
+        corners = [_point(corner, "outline", old.outline) for corner in item["outline"]]
         reason = slabs.problem(corners)
         if reason:
             raise TextError(reason)
         if numbers["thickness"] <= 0:
             raise TextError('"thickness" must be more than zero.')
     else:
-        if math.dist(points["start"], points["end"]) < walls.MIN_LENGTH:
+        moved = (points["start"], points["end"]) != (old.start, old.end)
+        if points["start"] == points["end"] or (
+                moved and math.dist(points["start"], points["end"]) < walls.MIN_LENGTH):
             raise TextError('The wall is too short: move "start" and "end" apart.')
         if min(numbers.values()) <= 0:
             raise TextError('"thickness" and "height" must be more than zero.')

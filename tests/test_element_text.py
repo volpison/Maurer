@@ -70,6 +70,22 @@ class ElementTextTests(unittest.TestCase):
         misspelt = self.changed(WALL).replace("thickness", "thicknes")
         self.refused(WALL, misspelt, '"thickness" is missing')
 
+    def test_values_of_the_wrong_sort_or_size_are_refused_not_crashed_on(self):
+        self.refused(WINDOW, self.changed(WINDOW, kind=[]), "door")
+        self.refused(WINDOW, self.changed(WINDOW, kind={}), "door")
+        self.refused(WALL, self.changed(WALL, height=10**400), "too large")
+        self.refused(WALL, self.changed(WALL, end=[10**400, 0]), "too large")
+
+    def test_values_already_in_the_file_do_not_block_other_changes(self):
+        # Opening a file accepts these, so the editor must not stop at them.
+        for start, end in (((0, 0), (0.04, 0)), ((2e6, 0), (2e6 + 4, 0))):
+            project = Project(walls={WALL: Wall(WALL, 1, start, end, 0.2, 2.8)}, next_id=3)
+            item = json.loads(element_text.text(project, WALL))
+            found = element_text.apply(project, WALL, json.dumps(item | {"height": 3.0}))
+            self.assertEqual(found.walls[WALL].height, 3.0)
+            with self.assertRaises(element_text.TextError):  # but new ones are still checked
+                element_text.apply(project, WALL, json.dumps(item | {"end": [3e6, 0]}))
+
     def test_an_opening_can_move_to_another_wall_only_where_it_fits(self):
         project = house()
         project.walls[3] = replace(project.walls[WALL], id=3, start=(0, 5), end=(1, 5))

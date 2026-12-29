@@ -245,8 +245,7 @@ class MainWindow(QMainWindow):
 
     def _point_out(self, opening_id):
         """Highlight one window in the plan, on its level."""
-        project = self.history.project
-        self.plan.level = project.walls[project.openings[opening_id].wall_id].level_id
+        self._show_level_of(opening_id)
         self.plan.selected = opening_id
         self.plan.update()
 
@@ -434,23 +433,30 @@ class MainWindow(QMainWindow):
             return
         self.history.remember()
         self.history.project = changed
-        if selected not in changed.openings:  # follow it if it moved to another level
-            found = changed.walls.get(selected) or changed.slabs[selected]
-            self.plan.level = found.level_id
-        else:
-            self.plan.level = changed.walls[changed.openings[selected].wall_id].level_id
+        self._show_level_of(selected)  # follow it if it moved to another level
         self.refresh()
+
+    def _show_level_of(self, element_id):
+        """Show the level the element is on; do nothing when there is no such element."""
+        project = self.history.project
+        if element_id in project.openings:
+            element_id = project.openings[element_id].wall_id
+        found = project.walls.get(element_id) or project.slabs.get(element_id)
+        if found:
+            self.plan.level = found.level_id
 
     def undo(self):
         self._commit()
         self.plan.cancel()
         self.history.undo()
+        self._show_level_of(self.plan.selected)
         self.refresh()
 
     def redo(self):
         self._commit()
         self.plan.cancel()
         self.history.redo()
+        self._show_level_of(self.plan.selected)
         self.refresh()
 
     def _may_discard(self) -> bool:

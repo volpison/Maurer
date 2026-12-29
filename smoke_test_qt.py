@@ -18,7 +18,7 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QProgressDialog, QToolTip
 
-from maurer.core import openings
+from maurer.core import levels, openings
 from maurer.core.model import Project, Site, Wall
 from maurer.geom import sunlight
 from maurer.storage import project_file
@@ -248,6 +248,7 @@ def edit_text(dialog):
     dialog.text.setPlainText(written.replace('"height"', '"hight"'))
     dialog.accept()
     assert dialog.result_project is None and "missing" in dialog.problem.text(), "mistake accepted"
+    assert dialog.result() == 0, "the window closed on a mistake"
     dialog.text.setPlainText(written.replace('"thickness": 0.', '"thickness": 0.1'))
     dialog.accept()
     assert dialog.result_project is not None, dialog.problem.text()
@@ -264,6 +265,33 @@ with patch.object(TextDialog, "exec", edit_text):
 assert window.history.project.walls[wall_id] != before.walls[wall_id], "the text was not applied"
 window.undo()
 assert window.history.project == before, "one undo did not take the change back"
+
+
+def raise_level(dialog):
+    written = dialog.text.toPlainText()
+    dialog.text.setPlainText(written.replace(f'"level_id": {first_level}',
+                                             f'"level_id": {other_level}'))
+    dialog.accept()
+    assert dialog.result_project is not None, dialog.problem.text()
+    return True
+
+
+window.history.project = before.copy()
+first_level = before.walls[wall_id].level_id
+other_level = levels.add(window.history.project).id  # empty, so the wall moves freely
+window.history.project.openings.clear()
+window.plan.level = first_level
+window.select(wall_id)
+with patch.object(TextDialog, "exec", raise_level):
+    window.edit_as_text()
+assert window.plan.level == other_level, "the plan did not follow the wall"
+window.undo()
+assert window.plan.level == first_level and window.plan.selected == wall_id, "undo left the plan"
+window.redo()
+assert window.plan.level == other_level, "redo left the plan"
+window.undo()
+window.history.project = before
+
 window.plan.selected = None
 with patch.object(TextDialog, "exec") as opened:
     window.edit_as_text()
