@@ -103,7 +103,7 @@ For exact values, right-click a wall, door, window or slab, then choose **Edit â
 }
 ```
 
-Change what you need and click **Apply**. Lengths are in metres. A wall's `start` and `end` and a slab's `outline` are points written as `[x, y]`. A door's or window's `offset` is the distance from the wall's start to its middle, and `sill` is its height above the floor.
+Change what you need and click **Apply**. Lengths are in metres. A wall's `start` and `end` are points written as `[x, y]`. A slab's `outline` is a list of at least three such corners, like `[[0, 0], [4, 0], [4, 3]]`. A door's or window's `offset` is the distance from the wall's start to its middle, and `sill` is its height above the floor.
 
 If something is wrong, Maurer says what, and nothing changes until you correct it. The `id` cannot be changed. One **Undo** takes back the whole change.
 

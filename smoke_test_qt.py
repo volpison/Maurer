@@ -245,10 +245,11 @@ assert not opened.called, "the last Cancel click was lost"
 # Edit as text: a mistake keeps the window open, a good change is one undo step.
 def edit_text(dialog):
     written = dialog.text.toPlainText()
+    dialog.show()
     dialog.text.setPlainText(written.replace('"height"', '"hight"'))
     dialog.accept()
     assert dialog.result_project is None and "missing" in dialog.problem.text(), "mistake accepted"
-    assert dialog.result() == 0, "the window closed on a mistake"
+    assert dialog.isVisible(), "the window closed on a mistake"
     dialog.text.setPlainText(written.replace('"thickness": 0.', '"thickness": 0.1'))
     dialog.accept()
     assert dialog.result_project is not None, dialog.problem.text()

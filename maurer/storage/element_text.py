@@ -15,6 +15,8 @@ _NUMBERS = {"walls": ("thickness", "height"), "openings": ("offset", "width", "h
 _POINTS = {"walls": ("start", "end"), "openings": (), "slabs": ()}
 _LINK = {"walls": "level_id", "openings": "wall_id", "slabs": "level_id"}
 _FAR = 1e6  # metres; far beyond any building, and safe for the geometry
+_DEEPEST = 32  # lists and objects inside one another; far below what saving can manage
+_TOO_DEEP = "A value is nested too deeply: remove some of its brackets."
 
 
 class TextError(Exception):
@@ -49,6 +51,14 @@ def _no_repeats(pairs):
     return found
 
 
+def _too_deep(value) -> bool:
+    level = [value]
+    for _ in range(_DEEPEST + 1):
+        level = [inner for found in level if isinstance(found, (dict, list))
+                 for inner in (found.values() if isinstance(found, dict) else found)]
+    return bool(level)
+
+
 def _parsed(written: str) -> dict:
     try:
         item = json.loads(written, object_pairs_hook=_no_repeats)
@@ -56,10 +66,14 @@ def _parsed(written: str) -> dict:
     except json.JSONDecodeError as error:
         raise TextError(f"Line {error.lineno}, column {error.colno}: this is not valid JSON. "
                         "Check the commas, quotes and brackets.") from error
-    except (ValueError, RecursionError) as error:
+    except RecursionError as error:
+        raise TextError(_TOO_DEEP) from error
+    except ValueError as error:
         raise TextError("A value is too large or not a number.") from error
     if not isinstance(item, dict):
         raise TextError("Keep the braces { } around the whole element.")
+    if _too_deep(item):
+        raise TextError(_TOO_DEEP)
     return item
 
 
@@ -77,11 +91,11 @@ def _number(value, name: str, kept=()) -> float:
 
 
 def _point(value, name: str, kept=()) -> tuple:
-    """kept are points the element already has."""
+    """kept are points the element already has; each coordinate is compared on its own axis."""
     if not isinstance(value, list) or len(value) != 2:
         raise TextError(f'"{name}" must be two numbers in brackets, like [1.5, 2.0].')
-    same = next((point for point in kept if list(point) == value), ())
-    return tuple(_number(v, name, same) for v in value)
+    return tuple(_number(v, name, tuple(point[axis] for point in kept))
+                 for axis, v in enumerate(value))
 
 
 def _check(project: Project, kind: str, element_id: int, item: dict) -> None:

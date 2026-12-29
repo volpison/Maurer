@@ -86,6 +86,21 @@ class ElementTextTests(unittest.TestCase):
             with self.assertRaises(element_text.TextError):  # but new ones are still checked
                 element_text.apply(project, WALL, json.dumps(item | {"end": [3e6, 0]}))
 
+    def test_one_coordinate_of_a_far_point_can_change_alone(self):
+        project = Project(walls={WALL: Wall(WALL, 1, (2e6, 0), (2e6 + 4, 0), 0.2, 2.8)}, next_id=3)
+        item = json.loads(element_text.text(project, WALL))
+        found = element_text.apply(project, WALL, json.dumps(item | {"start": [2e6, 1]}))
+        self.assertEqual(found.walls[WALL].start, (2e6, 1.0))
+        for start in ([3e6, 0], [2e6, 2e6]):
+            with self.assertRaises(element_text.TextError):
+                element_text.apply(project, WALL, json.dumps(item | {"start": start}))
+
+    def test_values_nested_too_deeply_to_save_and_reopen_are_refused(self):
+        written = self.changed(WALL, tag=0)
+        for depth in (40, 990, 100_000):
+            nested = "[" * depth + "]" * depth
+            self.refused(WALL, written.replace('"tag": 0', f'"tag": {nested}'), "nested")
+
     def test_an_opening_can_move_to_another_wall_only_where_it_fits(self):
         project = house()
         project.walls[3] = replace(project.walls[WALL], id=3, start=(0, 5), end=(1, 5))
