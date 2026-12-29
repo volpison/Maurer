@@ -23,7 +23,7 @@ class Surfaces:
     level_id: int
     room: rooms.Room
     volume: float
-    walls: float  # every wall face in the room, windows left out
+    walls: float  # every wall face in the room, all windows left out
     outside_walls: float  # the part of it with outdoors behind
     glass: float  # windows to outdoors
     panes: tuple  # ((window id, turned), area of it in this room)
@@ -56,7 +56,7 @@ def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
         walls = [w for w in project.walls.values() if w.level_id == level_id]
         floor = rooms.find(walls)
         for room in floor:
-            length = face = outside = 0.0
+            length = face = outside = holes = 0.0
             panes = {}
             for ring in (room.outline, *room.holes):
                 for a, b in zip(ring, ring[1:] + ring[:1], strict=True):
@@ -67,20 +67,22 @@ def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
                     long = dist(a, b)
                     length += long
                     face += long * wall.height
+                    cut = {o.id: _width_beside(o, wall, a, b) * o.height
+                           for o in project.openings.values()
+                           if o.wall_id == wall.id and o.kind == "window"}
+                    holes += sum(cut.values())  # doors count as wall
                     if not any(rooms.contains(other, across) for other in floor):
                         outside += long * wall.height
-                        for o in project.openings.values():
-                            if o.wall_id == wall.id and o.id in facing:
-                                area = _width_beside(o, wall, a, b) * o.height
-                                if area > 0:
-                                    x, y = facing[o.id]  # outdoors is on the right of a to b
-                                    key = (o.id, x * (b[1] - a[1]) - y * (b[0] - a[0]) < 0)
-                                    panes[key] = panes.get(key, 0.0) + area
+                        for i, area in cut.items():
+                            if i in facing and area > 0:
+                                x, y = facing[i]  # outdoors is on the right of a to b
+                                key = (i, x * (b[1] - a[1]) - y * (b[0] - a[0]) < 0)
+                                panes[key] = panes.get(key, 0.0) + area
             if not length:  # no wall could be matched to its outline
                 continue
             glass = sum(panes.values())
             found.append(Surfaces(level_id, room, room.area * face / length,
-                                  face - glass, outside - glass, glass, tuple(panes.items())))
+                                  face - holes, outside - glass, glass, tuple(panes.items())))
     return found
 
 

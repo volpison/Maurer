@@ -147,7 +147,9 @@ class RoomTests(unittest.TestCase):
         project = partitioned(3.0)
         opening(project, 4, offset=3.0, width=2.0)
         self.assertEqual(sunlight.windows(project)[1], 0)
-        for side in estimate(project):
+        found = estimate(project)
+        self.assertEqual(len(found), 2)
+        for side in found:
             self.assertAlmostEqual(side.surfaces.glass, 0.9 * 1.2)
             self.assertGreater(side.sun, 0)
 
@@ -169,8 +171,18 @@ class RoomTests(unittest.TestCase):
         project.walls[6] = replace(project.walls[6], thickness=1.1)
         opening(project, 4, offset=3.0, width=1.2)
         self.assertEqual(sunlight.windows(project)[1], 0)
-        for side in estimate(project):
+        found = estimate(project)
+        self.assertEqual(len(found), 2)
+        for side in found:
             self.assertAlmostEqual(side.surfaces.glass, 0.05 * 1.2)
+
+    def test_a_window_between_two_rooms_leaves_less_wall(self):
+        project = partitioned(3.0)
+        before = heat.measure(project, [])
+        opening(project, 6, offset=2.0, width=2.0)  # wall 6 is the partition
+        for bare, holed in zip(before, heat.measure(project, []), strict=True):
+            self.assertAlmostEqual(bare.walls - holed.walls, 2.0 * 1.2)
+            self.assertEqual((holed.glass, holed.outside_walls), (0, bare.outside_walls))
 
     def test_no_rooms_and_cancelling(self):
         self.assertEqual(estimate(Project()), [])
