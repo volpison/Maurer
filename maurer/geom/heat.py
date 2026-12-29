@@ -10,11 +10,10 @@ import numpy as np
 
 from maurer.core import rooms, thermal
 from maurer.core.model import Project, Site
-from maurer.geom import sunlight
+from maurer.geom import regions, sunlight
 
 _NEAR = 1e-3  # metres
 _SECONDS = sunlight.STEP * 60
-_ACROSS = (np.arange(sunlight.GRID) + 0.5) / sunlight.GRID  # where to sample a surface
 
 
 @dataclass(frozen=True)
@@ -28,9 +27,10 @@ class Surfaces:
     outside_walls: float  # the part of it with outdoors behind
     glass: float  # windows to outdoors
     panes: tuple  # ((window id, turned), area of it in this room)
-    faces: tuple = ()  # for each outer wall face: (area without glass, points, normal)
+    faces: tuple = ()  # for each outer wall face: (area without glass, points, normal, weights)
     roof: float = 0.0  # the part of the ceiling with no room above it
     roof_points: np.ndarray | None = None  # where to look at the sun on it
+    roof_weights: np.ndarray | None = None  # the share of the roof each point stands for
 
 
 @dataclass(frozen=True)
@@ -67,10 +67,17 @@ def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
     """
     facing = {w.id: w.out for w in seen}
     found = []
-    for level_id in sorted({w.level_id for w in project.walls.values()},
-                           key=lambda i: project.levels[i].elevation):
-        walls = [w for w in project.walls.values() if w.level_id == level_id]
-        floor = rooms.find(walls)
+    levels = sorted({w.level_id for w in project.walls.values()},
+                    key=lambda i: project.levels[i].elevation)
+    on_level = {i: [w for w in project.walls.values() if w.level_id == i] for i in levels}
+    floors = {i: rooms.find(on_level[i]) for i in levels}
+    for level_id in levels:
+        walls, floor = on_level[level_id], floors[level_id]
+        elevation = project.levels[level_id].elevation
+        above = [i for i in levels if project.levels[i].elevation > elevation]
+        covers = [[r.outline, *r.holes] for i in above for r in floors[i]]
+        covers += [[_footprint(w)] for i in above for w in on_level[i]
+                   if dist(w.start, w.end) >= _NEAR]
         for room in floor:
             length = face = outside = holes = 0.0
             panes = {}
@@ -86,87 +93,110 @@ def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
                     length += long
                     face += long * wall.height
                     top = max(top, wall.height)
-                    cut = {o.id: _width_beside(o, wall, a, b) * o.height
-                           for o in project.openings.values()
-                           if o.wall_id == wall.id and o.kind == "window"}
+                    windows = [o for o in project.openings.values()
+                               if o.wall_id == wall.id and o.kind == "window"]
+                    cut = {o.id: _width_beside(o, wall, a, b) * o.height for o in windows}
                     holes += sum(cut.values())  # doors count as wall
                     if not any(rooms.contains(other, across) for other in floor):
                         outside += long * wall.height
-                        before = sum(panes.values())
                         for i, area in cut.items():
                             if i in facing and area > 0:
                                 x, y = facing[i]  # outdoors is on the right of a to b
                                 key = (i, x * (b[1] - a[1]) - y * (b[0] - a[0]) < 0)
                                 panes[key] = panes.get(key, 0.0) + area
-                        opaque = long * wall.height - (sum(panes.values()) - before)
-                        faces.append(_face(project.levels[level_id].elevation, a, b, wall, opaque))
+                        faces += _face(elevation, a, b, wall,
+                                       [o for o in windows if o.id in facing])
             if not length:  # no wall could be matched to its outline
                 continue
             glass = sum(panes.values())
-            roof, above = _roof(project, level_id, room, top)
+            roof, over, weights = _roof(project, room, elevation + top, covers)
             found.append(Surfaces(level_id, room, room.area * face / length,
                                   face - holes, outside - glass, glass, tuple(panes.items()),
-                                  tuple(faces), roof, above))
+                                  tuple(faces), roof, over, weights))
     return found
 
 
-def _face(elevation: float, a, b, wall, area: float) -> tuple:
-    """The outer side of the wall behind the room face from a to b."""
-    long = dist(a, b)
-    out = ((b[1] - a[1]) / long, (a[0] - b[0]) / long)
-    push = wall.thickness + 0.002
-    points = [(a[0] + (b[0] - a[0]) * i + out[0] * push, a[1] + (b[1] - a[1]) * i + out[1] * push,
-               elevation + wall.height * up) for up in _ACROSS for i in _ACROSS]
-    return area, np.array(points), (*out, 0.0)
+def _face(elevation: float, a, b, wall, windows: list) -> list:
+    """The outer side of the wall behind the room face from a to b, its windows left out.
 
-
-def _roof(project: Project, level_id: int, room: rooms.Room, height: float) -> tuple:
-    """The area of the room's ceiling open to the sky, and points on the roof over it.
-
-    A ceiling is covered where a higher level has a room or a wall.
+    Returns [(area, points, normal, weights)], or [] when the face is all glass.
     """
-    elevation = project.levels[level_id].elevation
-    higher = {i for i, level in project.levels.items() if level.elevation > elevation}
-    walls = [w for w in project.walls.values() if w.level_id in higher]
-    covers = [r for i in higher for r in rooms.find([w for w in walls if w.level_id == i])]
+    long = dist(a, b)
+    along = ((b[0] - a[0]) / long, (b[1] - a[1]) / long)
+    holes = []
+    for opening in windows:
+        low, high = sorted(_from(a, along, _on_line(wall, opening.offset + side * opening.width / 2))
+                           for side in (-1, 1))
+        low, high = max(low, 0.0), min(high, long)
+        top = min(opening.sill + opening.height, wall.height)
+        if low < high and opening.sill < top:
+            holes.append([_rectangle(low, opening.sill, high, top)])
+    spots, areas = regions.samples(
+        regions.left([_rectangle(0.0, 0.0, long, wall.height)], holes),
+        long, wall.height, sunlight.GRID)
+    if not len(areas):
+        return []
+    out = (along[1], -along[0])
+    push = wall.thickness + 0.002
+    points = [(a[0] + along[0] * s + out[0] * push, a[1] + along[1] * s + out[1] * push,
+               elevation + up) for s, up in spots]
+    area = float(areas.sum())
+    return [(area, np.array(points), (*out, 0.0), areas / area)]
+
+
+def _roof(project: Project, room: rooms.Room, ceiling: float, covers: list) -> tuple:
+    """The area of the room's ceiling open to the sky, points on the roof over it, and the
+    share of the area each point stands for.
+
+    covers are the shapes of the rooms and walls on higher levels.
+    """
     xs, ys = [p[0] for p in room.outline], [p[1] for p in room.outline]
-    grid = [(min(xs) + (max(xs) - min(xs)) * i, min(ys) + (max(ys) - min(ys)) * j)
-            for i in _ACROSS for j in _ACROSS]
-    inside = [p for p in grid if rooms.contains(room, p)] or [room.label]
-    bare = [p for p in inside if not any(rooms.contains(r, p) for r in covers)
-            and not any(_on_wall(p, w) for w in walls)]
-    if not bare:
-        return 0.0, None
+    near = [c for c in covers
+            if min(p[0] for p in c[0]) < max(xs) and max(p[0] for p in c[0]) > min(xs)
+            and min(p[1] for p in c[0]) < max(ys) and max(p[1] for p in c[0]) > min(ys)]
+    spots, areas = regions.samples(regions.left([room.outline, *room.holes], near),
+                                   max(xs) - min(xs), max(ys) - min(ys), sunlight.GRID)
+    if not len(areas):
+        return 0.0, None, None
+    slabs = sorted((project.levels[s.level_id].elevation - s.thickness,
+                    project.levels[s.level_id].elevation, s.outline)
+                   for s in project.slabs.values())
     points = []
-    for p in bare:
-        z = elevation + height
-        # A slab drawn as the roof must not shade itself.
-        for slab in sorted(project.slabs.values(),
-                           key=lambda s: project.levels[s.level_id].elevation):
-            upper = project.levels[slab.level_id].elevation
-            if upper - slab.thickness <= z + 0.5 and upper > z and _within(p, slab.outline):
-                z = upper
-        points.append((*p, z + 0.01))
-    return room.area * len(bare) / len(inside), np.array(points)
+    for x, y in spots:
+        # A slab drawn as the roof must not shade itself, nor may slabs resting on it.
+        # One with air under it is a canopy, and does.
+        z, reach = ceiling, 0.5
+        for bottom, top, outline in slabs:
+            if bottom <= z + reach and top > z and regions.within((x, y), [outline]):
+                z, reach = top, _NEAR
+        points.append((x, y, z + 0.01))
+    area = float(areas.sum())
+    return area, np.array(points), areas / area
 
 
-def _on_wall(point, wall) -> bool:
+def _rectangle(x0: float, y0: float, x1: float, y1: float) -> tuple:
+    return (x0, y0), (x1, y0), (x1, y1), (x0, y1)
+
+
+def _on_line(wall, offset: float) -> tuple:
+    """The point on the wall's centre line that far from its start."""
+    share = offset / dist(wall.start, wall.end)
+    return tuple(wall.start[i] + (wall.end[i] - wall.start[i]) * share for i in (0, 1))
+
+
+def _from(a, along, point) -> float:
+    """How far along the face from a the point lies."""
+    return (point[0] - a[0]) * along[0] + (point[1] - a[1]) * along[1]
+
+
+def _footprint(wall) -> tuple:
+    """The wall as seen from above."""
     span = dist(wall.start, wall.end)
-    if span < _NEAR:
-        return False
-    ux, uy = ((wall.end[0] - wall.start[0]) / span, (wall.end[1] - wall.start[1]) / span)
-    x, y = point[0] - wall.start[0], point[1] - wall.start[1]
-    return 0 <= x * ux + y * uy <= span and abs(x * uy - y * ux) <= wall.thickness / 2
-
-
-def _within(point, outline) -> bool:
-    """Whether the point is inside the polygon (even-odd rule)."""
-    x, y = point
-    inside = False
-    for a, b in zip(outline, outline[1:] + outline[:1], strict=True):
-        if (a[1] > y) != (b[1] > y) and x < a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]):
-            inside = not inside
-    return inside
+    half = wall.thickness / 2
+    x = -(wall.end[1] - wall.start[1]) / span * half
+    y = (wall.end[0] - wall.start[0]) / span * half
+    (ax, ay), (bx, by) = wall.start, wall.end
+    return (ax + x, ay + y), (bx + x, by + y), (bx - x, by - y), (ax - x, ay - y)
 
 
 def _turned(window: sunlight.Window, thickness: float) -> sunlight.Window:
@@ -255,8 +285,8 @@ def prepare(project: Project, site: Site, day: date, keep_going=None) -> Prepare
     """
     seen, _others = sunlight.windows(project)
     measured, looking, index = views(project, seen)
-    surfaces = [(points, out) for s in measured for _area, points, out in s.faces]
-    surfaces += [(s.roof_points, (0.0, 0.0, 1.0)) for s in measured if s.roof]
+    surfaces = [face[1:] for s in measured for face in s.faces]
+    surfaces += [(s.roof_points, (0.0, 0.0, 1.0), s.roof_weights) for s in measured if s.roof]
     total = len(looking) + len(surfaces)
 
     def report(before):
@@ -269,7 +299,7 @@ def prepare(project: Project, site: Site, day: date, keep_going=None) -> Prepare
     if falling is None:
         return None
     rows = iter(falling)
-    on_walls = [sum((area * next(rows) for area, _points, _out in s.faces),
+    on_walls = [sum((face[0] * next(rows) for face in s.faces),
                     np.zeros(sunlight.STEPS)) for s in measured]
     on_roof = [s.roof * next(rows) if s.roof else np.zeros(sunlight.STEPS) for s in measured]
     found = []

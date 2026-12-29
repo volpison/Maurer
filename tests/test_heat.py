@@ -3,6 +3,7 @@
 import unittest
 from dataclasses import replace
 from datetime import date
+from unittest import mock
 
 from test_sunlight import HOUSE, room
 
@@ -209,7 +210,7 @@ class RoomTests(unittest.TestCase):
     def test_the_outer_walls_and_roof_of_a_square_room(self):
         (found,) = heat.measure(room(), sunlight.windows(room())[0])
         self.assertEqual(len(found.faces), 4)
-        self.assertAlmostEqual(sum(area for area, _p, _o in found.faces), found.outside_walls)
+        self.assertAlmostEqual(sum(face[0] for face in found.faces), found.outside_walls)
         self.assertAlmostEqual(found.roof, found.room.area)
 
     def test_a_room_above_covers_the_ceiling(self):
@@ -227,9 +228,9 @@ class RoomTests(unittest.TestCase):
         prepared = heat.prepare(room(), HOUSE, JUNE)
         (found,) = prepared.rooms
         falling = sunlight.on_surfaces(room(), HOUSE, JUNE,
-                                       [(p, o) for _a, p, o in found.faces])
-        by_north = {round(o[1]): row.sum() for (_a, _p, o), row
-                    in zip(found.faces, falling, strict=True) if round(o[1])}
+                                       [face[1:] for face in found.faces])
+        by_north = {round(face[2][1]): row.sum() for face, row
+                    in zip(found.faces, falling, strict=True) if round(face[2][1])}
         self.assertGreater(by_north[1], 0)
         self.assertEqual(by_north[-1], 0)
 
@@ -262,6 +263,55 @@ class RoomTests(unittest.TestCase):
     def test_without_a_roof_or_colours_nothing_comes_through_them(self):
         (found,) = estimate(room())
         self.assertEqual((found.through_walls, found.through_roof), (0, 0))
+
+    def test_sun_on_a_window_does_not_count_as_sun_on_the_wall_around_it(self):
+        # A screen with a slot lights part of the window and none of the wall beside it.
+        project = room(((0, 4.4), (4, 4.4)))
+        screen = max(project.walls)
+        project.walls[screen] = replace(project.walls[screen], height=5.0)
+        project.openings.clear()  # only the two windows below
+        north = next(w.id for w in project.walls.values() if w.start[1] == w.end[1] == 4)
+        for wall, offset, width, height, sill in ((north, 2.0, 2.5, 1.4, 0.7),
+                                                  (screen, 2.0, 2.0, 0.6, 1.2)):
+            made = replace(openings.draft(project, wall, "window", offset),
+                           width=width, height=height, sill=sill)
+            self.assertIsNone(openings.add(project, made))
+        prepared = heat.prepare(project, HOUSE, JUNE)
+        face = next(f for f in prepared.rooms[0].faces if round(f[2][1]) == 1)
+        falling = sunlight.on_surfaces(project, HOUSE, JUNE, [face[1:]])
+        self.assertGreater(prepared.gains[0][74], 0)
+        self.assertEqual(falling[0][74], 0)
+
+    def test_part_of_a_ceiling_under_a_room_above_has_an_exact_area(self):
+        below, _above = sorted(heat.measure(two_storeys(upper_width=3.0), []),
+                               key=lambda s: s.level_id)
+        self.assertAlmostEqual(below.roof, (5.9 - 3.1) * 3.8)
+
+    def test_a_narrow_bare_strip_still_has_a_roof_in_the_sun(self):
+        project = two_storeys(upper_width=5.6)
+        prepared = heat.prepare(project, HOUSE, JUNE)
+        number, below = next((i, s) for i, s in enumerate(prepared.rooms) if s.level_id == 1)
+        self.assertAlmostEqual(below.roof, (5.9 - 5.7) * 3.8)
+        self.assertGreater(prepared.roof_sun[number].sum(), 0)
+
+    def test_the_rooms_above_are_found_once_for_each_level(self):
+        project = two_storeys(upper_width=6.0)
+        project.walls[90] = Wall(90, 1, (3, 0), (3, 4), 0.2, 2.8)
+        with mock.patch.object(heat.rooms, "find", wraps=heat.rooms.find) as find:
+            heat.measure(project, [])
+        self.assertEqual(find.call_count, 2)
+
+    def test_a_canopy_above_a_roof_slab_still_shades_it(self):
+        def roof_sun(*tops):
+            project = room()
+            for i, top in enumerate(tops):
+                project.levels[90 + i] = Level(90 + i, f"Slab {i}", top)
+                project.slabs[80 + i] = Slab(80 + i, 90 + i,
+                                             ((-1, -1), (5, -1), (5, 5), (-1, 5)), 0.15)
+            return heat.prepare(project, HOUSE, JUNE).roof_sun[0].sum()
+
+        self.assertLess(roof_sun(2.95, 3.50), 0.5 * roof_sun(2.95))
+        self.assertAlmostEqual(roof_sun(2.95, 3.10), roof_sun(2.95))  # one thicker roof
 
     def test_no_rooms_and_cancelling(self):
         self.assertEqual(estimate(Project()), [])

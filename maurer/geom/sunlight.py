@@ -83,8 +83,11 @@ def windows(project: Project) -> tuple[list[Window], int]:
 class _Blockers:
     """The triangles that can shade one flat surface, prepared for rays in any direction."""
 
-    def __init__(self, triangles: np.ndarray, points: np.ndarray, out):
-        """points lie on the surface and out is its unit normal."""
+    def __init__(self, triangles: np.ndarray, points: np.ndarray, out, weights=None):
+        """points lie on the surface and out is its unit normal.
+
+        weights is the share of the surface each point stands for; equal if not given.
+        """
         out = np.asarray(out, float)
         ahead = (triangles @ out - (points @ out).min() > 1e-3).any(axis=1)
         triangles = triangles[ahead]  # what lies behind the surface cannot shade it
@@ -94,7 +97,7 @@ class _Blockers:
         self.u = np.cross(self.second[:, None, :], start)
         self.v = np.cross(start, self.first[:, None, :])
         self.t = np.einsum("tpk,tk->tp", self.v, self.second)
-        self.count = len(points)
+        self.weights = np.full(len(points), 1 / len(points)) if weights is None else weights
 
     def lit(self, towards: np.ndarray) -> float:
         """The share of the surface that sees the sun in this direction."""
@@ -107,7 +110,7 @@ class _Blockers:
         v = (self.v[usable] @ towards) * inverse
         hit = ((u >= -_EDGE) & (v >= -_EDGE) & (u + v <= 1 + _EDGE)
                & (self.t[usable] * inverse > 1e-4))
-        return 1 - float(np.count_nonzero(hit.any(axis=0))) / self.count
+        return max(0.0, 1 - float(self.weights @ hit.any(axis=0)))
 
 
 def _sky(site: Site, day: date) -> list:
@@ -187,14 +190,15 @@ def on_surfaces(project: Project, site: Site, day: date, surfaces: list,
                 keep_going=None) -> np.ndarray | None:
     """Watts per square metre of direct sun on each surface at each step: (surfaces, STEPS).
 
-    Each surface is (points, unit normal). keep_going(done, total) is called after each
-    one; False stops and returns None.
+    Each surface is (points, unit normal) or (points, unit normal, weights), the weights
+    being the share of the surface each point stands for. keep_going(done, total) is
+    called after each one; False stops and returns None.
     """
     triangles = _triangles(project)
     sky = _sky(site, day)
     found = np.zeros((len(surfaces), STEPS))
-    for number, (points, out) in enumerate(surfaces):
-        blockers = _Blockers(triangles, points, out)
+    for number, (points, out, *weights) in enumerate(surfaces):
+        blockers = _Blockers(triangles, points, out, *weights)
         for step, towards, power in sky:
             facing = float(towards @ np.asarray(out, float))
             if facing > 0:
