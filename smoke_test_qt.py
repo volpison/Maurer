@@ -263,7 +263,10 @@ def read_estimate(dialog):
         dialog.low.setValue(35)
         assert dialog.high.value() == 35, "highest stayed below lowest"
         for change in (lambda: dialog.walls.setCurrentIndex(2),
-                       lambda: dialog.windows.setCurrentIndex(1)):
+                       lambda: dialog.windows.setCurrentIndex(1),
+                       lambda: dialog.roof.setCurrentIndex(2),
+                       lambda: dialog.wall_colour.setCurrentIndex(2),
+                       lambda: dialog.roof_colour.setCurrentIndex(0)):
             before = shown()
             change()
             assert shown() != before, "the table did not follow a choice"
@@ -289,7 +292,7 @@ seen = []
 window.history.mark_saved()
 with patch.object(HeatDialog, "exec", read_estimate):
     window.heat_estimate()
-assert seen and window.heat_choices == (35.0, 35.0, 2, True), "choices not remembered"
+assert seen and window.heat_choices == (35.0, 35.0, 2, True, 2, 2, 0), "choices not remembered"
 assert not window.history.unsaved, "the estimate counted as a change"
 with (patch.object(QProgressDialog, "wasCanceled", return_value=True),
       patch.object(HeatDialog, "exec") as opened):
