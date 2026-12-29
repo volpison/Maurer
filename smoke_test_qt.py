@@ -12,9 +12,10 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QProgressDialog
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QProgressDialog, QToolTip
 
 from maurer.geom import sunlight
 from maurer.storage import project_file
@@ -241,13 +242,39 @@ assert not opened.called, "the last Cancel click was lost"
 def read_estimate(dialog):
     rooms_count = dialog.table.rowCount()
     assert rooms_count and len(dialog.results) == rooms_count, "no rooms estimated"
-    before = dialog.table.item(0, 3).text()
+    def shown():
+        return [[dialog.table.item(r, c).text() for c in range(dialog.table.columnCount())]
+                for r in range(rooms_count)]
+
+    # Typing a number keeps the other bound until it is complete, and Enter stays in the window.
+    dialog.show()
+    dialog.activateWindow()
+    dialog.high.setFocus()
+    dialog.high.selectAll()
+    QTest.keyClicks(dialog.high, "25")
+    QTest.keyClick(dialog.high, Qt.Key_Return)
+    assert dialog.choices()[:2] == (18.0, 25.0), f"typing changed {dialog.choices()[:2]}"
+    assert dialog.isVisible(), "Enter closed the window"
+
     with patch.object(sunlight, "power", side_effect=AssertionError("studied again")):
         dialog.low.setValue(35)
         assert dialog.high.value() == 35, "highest stayed below lowest"
-        dialog.walls.setCurrentIndex(2)
-        dialog.windows.setCurrentIndex(1)
-    assert dialog.table.item(0, 3).text() != before, "the table did not follow"
+        for change in (lambda: dialog.walls.setCurrentIndex(2),
+                       lambda: dialog.windows.setCurrentIndex(1)):
+            before = shown()
+            change()
+            assert shown() != before, "the table did not follow a choice"
+
+    # Both ends of the curve are midnight, with the value the day ends with.
+    curve = dialog.curve
+    plot = curve._plot()
+    for x in (plot.left() + 1, plot.right() - 1):
+        QTest.mouseMove(curve, QPoint(round(x), round(plot.center().y())))
+        QApplication.sendEvent(curve, QMouseEvent(
+            QEvent.MouseMove, QPointF(x, plot.center().y()), QPointF(x, plot.center().y()),
+            Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+        assert QToolTip.text().startswith("00:00"), f"midnight reads {QToolTip.text()!r}"
+        assert f"Room {curve.room[-1]:.1f}" in QToolTip.text(), "not the end-of-day value"
     dialog.table.selectRow(rooms_count - 1)
     assert dialog.curve.name == dialog.names[-1][0], "the curve shows another room"
     assert not dialog.grab().isNull()

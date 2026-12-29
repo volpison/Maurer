@@ -20,7 +20,7 @@ class DayCurve(QWidget):
         self.setMinimumHeight(200)
         self.setMouseTracking(True)
         self.name, self.room, self.outside = "", [], []
-        self.pointed = None  # the step under the mouse
+        self.pointed = None  # steps after midnight under the mouse, 0 to len(room)
 
     def show_room(self, name: str, room, outside):
         """room holds the temperature at the end of each step, outside at its middle."""
@@ -46,9 +46,11 @@ class DayCurve(QWidget):
         line = QColor("#3987e5" if dark else "#2a78d6")
 
         every = [*self.room, *self.outside]
-        step = 2 if max(every) - min(every) <= 12 else 5
-        low = floor(min(every) / step) * step
-        high = max(ceil(max(every) / step) * step, low + step)
+        for step in (2, 5, 10, 20, 50):
+            low = floor(min(every) / step) * step
+            high = max(ceil(max(every) / step) * step, low + step)
+            if plot.height() * step / (high - low) >= 18:  # labels would not touch
+                break
 
         def at(minute, value):
             return QPointF(plot.left() + plot.width() * minute / DAY,
@@ -78,21 +80,24 @@ class DayCurve(QWidget):
 
         # Legend, above the plot.
         x = plot.left()
-        for text, pen in ((self.name, QPen(line, 2)), ("Outdoors", QPen(quiet, 2, Qt.DashLine))):
+        metrics = painter.fontMetrics()
+        spare = plot.width() - metrics.horizontalAdvance("Outdoors") - 80  # for both keys
+        name = metrics.elidedText(self.name, Qt.ElideRight, int(max(spare, 0)))
+        for text, pen in ((name, QPen(line, 2)), ("Outdoors", QPen(quiet, 2, Qt.DashLine))):
             painter.setPen(pen)
             painter.drawLine(QPointF(x, 14), QPointF(x + 22, 14))
             painter.setPen(ink)
-            wide = painter.fontMetrics().horizontalAdvance(text)
+            wide = metrics.horizontalAdvance(text)
             painter.drawText(QPointF(x + 28, 19), text)
             x += wide + 52
 
         if self.pointed is not None:
-            minute = (self.pointed + 1) * sunlight.STEP
+            minute = self.pointed * sunlight.STEP
             painter.setPen(QPen(quiet, 1))
             painter.drawLine(at(minute, low), at(minute, high))
             painter.setPen(QPen(palette.color(QPalette.Base), 2))
             painter.setBrush(line)
-            painter.drawEllipse(at(minute, self.room[self.pointed]), 5, 5)
+            painter.drawEllipse(at(minute, self.room[self.pointed - 1]), 5, 5)
 
     def mouseMoveEvent(self, event):
         plot = self._plot()
@@ -100,9 +105,9 @@ class DayCurve(QWidget):
             self.leaveEvent(event)
             return
         share = (event.position().x() - plot.left()) / plot.width()
-        i = min(max(round(share * len(self.room)) - 1, 0), len(self.room) - 1)
-        self.pointed = i
-        minute = (i + 1) * sunlight.STEP % DAY
+        self.pointed = min(max(round(share * len(self.room)), 0), len(self.room))
+        i = self.pointed - 1  # -1 at the left edge: midnight is where the last step ends
+        minute = self.pointed * sunlight.STEP % DAY
         outdoor = (self.outside[i] + self.outside[(i + 1) % len(self.outside)]) / 2
         QToolTip.showText(event.globalPosition().toPoint(),
                           f"{minute // 60:02d}:{minute % 60:02d}\nRoom {self.room[i]:.1f} °C\n"

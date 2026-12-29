@@ -34,6 +34,7 @@ def _degrees(value: float) -> QDoubleSpinBox:
     box.setRange(-40, 55)
     box.setDecimals(1)
     box.setSuffix(" °C")
+    box.setKeyboardTracking(False)  # act on the finished number, not on its first digit
     box.setValue(value)
     return box
 
@@ -80,6 +81,7 @@ class HeatDialog(QDialog):
         note.setWordWrap(True)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
+        buttons.button(QDialogButtonBox.Close).setAutoDefault(False)  # Enter ends typing only
 
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(f"A clear day like {day:%Y-%m-%d}, the date in the sun bar."))

@@ -33,6 +33,10 @@ def room_text(project: Project, level_id: int, room: rooms.Room) -> str:
     return named[0].name if named else f"Room of {room.area:.2f} m²"
 
 
+def _is_number(value: str) -> bool:
+    return value.lstrip("-")[:1].isdigit()
+
+
 def table(headers, rows) -> QTableWidget:
     table = QTableWidget(len(rows), len(headers))
     table.setHorizontalHeaderLabels(headers)
@@ -43,7 +47,7 @@ def table(headers, rows) -> QTableWidget:
     for r, row in enumerate(rows):
         for c, value in enumerate(row):
             item = QTableWidgetItem(value)
-            if value[:1].isdigit():
+            if _is_number(value):
                 item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             table.setItem(r, c, item)
     # The user can drag the column edges. Text columns start wider than the text, because some
@@ -51,7 +55,7 @@ def table(headers, rows) -> QTableWidget:
     table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
     table.resizeColumnsToContents()
     for column in range(table.columnCount()):
-        if rows and not rows[0][column][:1].isdigit():  # numbers have room under their header
+        if rows and not _is_number(rows[0][column]):  # numbers have room under their header
             table.setColumnWidth(column, table.columnWidth(column) + SPARE)
     return table
 
