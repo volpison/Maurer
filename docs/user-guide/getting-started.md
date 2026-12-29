@@ -66,15 +66,20 @@ Choose **Heat estimate…** (View menu, or the sun bar) to see how warm each clo
 
 1. Pick the date in the sun bar before opening the window.
 2. Enter the **lowest** and **highest** outdoor temperature of such a day.
-3. Choose the **walls** (brick, concrete or lightweight) and whether the **windows** are closed or open.
+3. Choose whether the **windows** are closed or open.
+4. Choose the **walls** (brick, concrete or lightweight) and the **wall colour**.
+5. Choose the **roof** (clay tiles with a wooden ceiling, clay tiles over a slab, or fibre-cement sheets) and the **roof colour**. A light surface takes in less sun than a dark one.
+
+Every part of a ceiling with no room above it has this roof, whether or not you have drawn a slab there.
 
 The table updates as you change these. Click a room to see its temperature through the day, beside the outdoor temperature; point at the curve to read a time. Your choices are kept until you close Maurer and are not saved in the project.
 
 - **Lowest**, **Highest** and **Highest at:** the room temperature over the day.
-- **Sun heat:** what the sun brings in through the windows.
-- **Heat stored:** what the walls, floor and air take up between the coolest and warmest moments.
+- **Window sun:** the heat the sun brings in through the windows over the day.
+- **Wall sun** and **Roof sun:** the extra heat that comes in because the sun warms the outer walls and the roof. Shade from your own building is counted.
+- **Heat stored:** what the walls, roof, floor and air take up between the coolest and warmest moments.
 
-It is a rough estimate to compare rooms and materials, not to size cooling or to predict the temperature you will measure. The same clear day repeats; all walls are taken to be of one material; sun on the roof and outer walls, heat between rooms or floors, wind, clouds, people and appliances are not counted.
+It is a rough estimate to compare rooms and materials, not to size cooling or to predict the temperature you will measure. The same clear day repeats; all walls are taken to be of one material and colour, and so is the roof, which is taken as flat; only direct sun is counted; heat between rooms or floors, wind, clouds, people and appliances are not counted.
 
 ## Change or delete
 

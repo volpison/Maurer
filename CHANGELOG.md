@@ -4,6 +4,10 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- The heat estimate counts the sun on outer walls and roofs, and the heat that passes through the roof. Choose the roof type, the wall colour and the roof colour. Results differ from 0.8.0 for rooms under a roof or with outer walls in the sun.
+
 ### Fixed
 
 - The sunlight report shares a window that runs past a partition between the rooms. One room was given all of its energy.
