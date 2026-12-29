@@ -4,6 +4,8 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-29
+
 ### Added
 
 - **View → Heat estimate…** shows how warm each room gets over a clear day and how much heat it stores, for brick, concrete or lightweight walls, with a temperature curve.
