@@ -26,6 +26,7 @@ from maurer.ui.heat_dialog import HeatDialog
 from maurer.ui.main_window import MainWindow
 from maurer.ui.site_dialog import SiteDialog
 from maurer.ui.sunlight_dialog import SunlightDialog
+from maurer.ui.text_dialog import TextDialog
 from maurer.ui.view3d import View3D
 
 app = QApplication(sys.argv[:1])
@@ -240,6 +241,33 @@ with (patch.object(sunlight, "study", slow_study),
       patch.object(SunlightDialog, "exec") as opened):
     window.sunlight_report()
 assert not opened.called, "the last Cancel click was lost"
+
+# Edit as text: a mistake keeps the window open, a good change is one undo step.
+def edit_text(dialog):
+    written = dialog.text.toPlainText()
+    dialog.text.setPlainText(written.replace('"height"', '"hight"'))
+    dialog.accept()
+    assert dialog.result_project is None and "missing" in dialog.problem.text(), "mistake accepted"
+    dialog.text.setPlainText(written.replace('"thickness": 0.', '"thickness": 0.1'))
+    dialog.accept()
+    assert dialog.result_project is not None, dialog.problem.text()
+    return True
+
+
+window.history.mark_saved()
+before = window.history.project
+wall_id = next(iter(before.walls))
+window.plan.level = before.walls[wall_id].level_id
+window.select(wall_id)
+with patch.object(TextDialog, "exec", edit_text):
+    window.edit_as_text()
+assert window.history.project.walls[wall_id] != before.walls[wall_id], "the text was not applied"
+window.undo()
+assert window.history.project == before, "one undo did not take the change back"
+window.plan.selected = None
+with patch.object(TextDialog, "exec") as opened:
+    window.edit_as_text()
+assert not opened.called, "opened with nothing selected"
 
 # The heat estimate: choices change the table without another study, and are remembered.
 def read_estimate(dialog):

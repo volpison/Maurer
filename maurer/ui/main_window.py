@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 from maurer.core import levels, openings, room_names, slabs, sun, walls
 from maurer.core.history import History
 from maurer.core.model import Project
-from maurer.storage import project_file, recovery
+from maurer.storage import element_text, project_file, recovery
 from maurer.ui.autosave import Autosave
 from maurer.ui.heat_dialog import DEFAULTS as HEAT_DEFAULTS
 from maurer.ui.heat_dialog import HeatDialog
@@ -30,6 +30,7 @@ from maurer.ui.properties_bar import PropertiesBar
 from maurer.ui.site_dialog import SiteDialog
 from maurer.ui.sun_bar import SunBar
 from maurer.ui.sunlight_dialog import SunlightDialog
+from maurer.ui.text_dialog import TextDialog
 from maurer.ui.view3d import create_view
 
 FILTER = "Maurer project (*.maurer)"
@@ -111,6 +112,7 @@ class MainWindow(QMainWindow):
             "Edit": [("Undo", QKeySequence.Undo, self.undo),
                      ("Redo", QKeySequence.Redo, self.redo),
                      ("Delete", QKeySequence.Delete, self.delete),
+                     ("Edit as text…", QKeySequence(Qt.Key_F4), self.edit_as_text),
                      ("Location and north…", QKeySequence(), self.edit_site),
                      ("Stop drawing", QKeySequence(Qt.Key_Escape), self.plan.cancel)],
             "View": [("Frame building in 3D", QKeySequence("F"), self.view.frame_all)],
@@ -124,7 +126,7 @@ class MainWindow(QMainWindow):
                 action.setShortcut(shortcut)
                 action.triggered.connect(lambda _checked=False, c=call: c())
                 submenu.addAction(action)
-                if text not in ("Stop drawing", "Location and north…"):  # menu only
+                if text not in ("Stop drawing", "Location and north…", "Edit as text…"):  # menu only
                     bar.addAction(action)
         bar.addSeparator()
         tools = QActionGroup(self)
@@ -410,6 +412,33 @@ class MainWindow(QMainWindow):
         else:
             walls.remove_wall(self.history.project, selected)
         self.plan.cancel()
+        self.refresh()
+
+    def edit_as_text(self):
+        self._commit()
+        project, selected = self.history.project, self.plan.selected
+        if selected is None:
+            self.statusBar().showMessage(
+                "Select a wall, door, window or slab first: right-click it in the plan.", 5000)
+            return
+        kind = (project.openings[selected].kind if selected in project.openings
+                else "wall" if selected in project.walls else "slab")
+        self.plan.cancel()
+        dialog = TextDialog(
+            f"{kind} {selected}", element_text.text(project, selected),
+            lambda written: element_text.apply(project, selected, written), self)
+        accepted = dialog.exec()
+        changed = dialog.result_project
+        dialog.deleteLater()
+        if not accepted or changed == project:
+            return
+        self.history.remember()
+        self.history.project = changed
+        if selected not in changed.openings:  # follow it if it moved to another level
+            found = changed.walls.get(selected) or changed.slabs[selected]
+            self.plan.level = found.level_id
+        else:
+            self.plan.level = changed.walls[changed.openings[selected].wall_id].level_id
         self.refresh()
 
     def undo(self):
