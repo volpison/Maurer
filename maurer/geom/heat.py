@@ -14,6 +14,7 @@ from maurer.geom import sunlight
 
 _NEAR = 1e-3  # metres
 _SECONDS = sunlight.STEP * 60
+_ACROSS = (np.arange(sunlight.GRID) + 0.5) / sunlight.GRID  # where to sample a surface
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,9 @@ class Surfaces:
     outside_walls: float  # the part of it with outdoors behind
     glass: float  # windows to outdoors
     panes: tuple  # ((window id, turned), area of it in this room)
+    faces: tuple = ()  # for each outer wall face: (area without glass, points, normal)
+    roof: float = 0.0  # the part of the ceiling with no room above it
+    roof_points: np.ndarray | None = None  # where to look at the sun on it
 
 
 @dataclass(frozen=True)
@@ -36,7 +40,9 @@ class RoomHeat:
     low: float
     high: float
     high_at: int  # minutes after midnight
-    sun: float  # kWh of sun heat let in over the day
+    sun: float  # kWh of sun heat let in through the windows over the day
+    through_walls: float  # kWh more that the sun on the outer walls sends in
+    through_roof: float  # kWh more that the sun on the roof sends in
     stored: float  # kWh taken up between the coolest and warmest moments
 
 
@@ -46,6 +52,8 @@ class Prepared:
 
     rooms: list  # Surfaces
     gains: list  # for each room, the sun heat let in at each step, in watts
+    wall_sun: list  # for each room, the sun falling on its outer walls at each step, in watts
+    roof_sun: list  # the same for its roof
 
 
 def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
@@ -66,6 +74,8 @@ def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
         for room in floor:
             length = face = outside = holes = 0.0
             panes = {}
+            faces = []
+            top = 0.0
             for ring in (room.outline, *room.holes):
                 for a, b in zip(ring, ring[1:] + ring[:1], strict=True):
                     behind = _wall_behind(a, b, walls)
@@ -75,23 +85,88 @@ def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
                     long = dist(a, b)
                     length += long
                     face += long * wall.height
+                    top = max(top, wall.height)
                     cut = {o.id: _width_beside(o, wall, a, b) * o.height
                            for o in project.openings.values()
                            if o.wall_id == wall.id and o.kind == "window"}
                     holes += sum(cut.values())  # doors count as wall
                     if not any(rooms.contains(other, across) for other in floor):
                         outside += long * wall.height
+                        before = sum(panes.values())
                         for i, area in cut.items():
                             if i in facing and area > 0:
                                 x, y = facing[i]  # outdoors is on the right of a to b
                                 key = (i, x * (b[1] - a[1]) - y * (b[0] - a[0]) < 0)
                                 panes[key] = panes.get(key, 0.0) + area
+                        opaque = long * wall.height - (sum(panes.values()) - before)
+                        faces.append(_face(project.levels[level_id].elevation, a, b, wall, opaque))
             if not length:  # no wall could be matched to its outline
                 continue
             glass = sum(panes.values())
+            roof, above = _roof(project, level_id, room, top)
             found.append(Surfaces(level_id, room, room.area * face / length,
-                                  face - holes, outside - glass, glass, tuple(panes.items())))
+                                  face - holes, outside - glass, glass, tuple(panes.items()),
+                                  tuple(faces), roof, above))
     return found
+
+
+def _face(elevation: float, a, b, wall, area: float) -> tuple:
+    """The outer side of the wall behind the room face from a to b."""
+    long = dist(a, b)
+    out = ((b[1] - a[1]) / long, (a[0] - b[0]) / long)
+    push = wall.thickness + 0.002
+    points = [(a[0] + (b[0] - a[0]) * i + out[0] * push, a[1] + (b[1] - a[1]) * i + out[1] * push,
+               elevation + wall.height * up) for up in _ACROSS for i in _ACROSS]
+    return area, np.array(points), (*out, 0.0)
+
+
+def _roof(project: Project, level_id: int, room: rooms.Room, height: float) -> tuple:
+    """The area of the room's ceiling open to the sky, and points on the roof over it.
+
+    A ceiling is covered where a higher level has a room or a wall.
+    """
+    elevation = project.levels[level_id].elevation
+    higher = {i for i, level in project.levels.items() if level.elevation > elevation}
+    walls = [w for w in project.walls.values() if w.level_id in higher]
+    covers = [r for i in higher for r in rooms.find([w for w in walls if w.level_id == i])]
+    xs, ys = [p[0] for p in room.outline], [p[1] for p in room.outline]
+    grid = [(min(xs) + (max(xs) - min(xs)) * i, min(ys) + (max(ys) - min(ys)) * j)
+            for i in _ACROSS for j in _ACROSS]
+    inside = [p for p in grid if rooms.contains(room, p)] or [room.label]
+    bare = [p for p in inside if not any(rooms.contains(r, p) for r in covers)
+            and not any(_on_wall(p, w) for w in walls)]
+    if not bare:
+        return 0.0, None
+    points = []
+    for p in bare:
+        z = elevation + height
+        # A slab drawn as the roof must not shade itself.
+        for slab in sorted(project.slabs.values(),
+                           key=lambda s: project.levels[s.level_id].elevation):
+            upper = project.levels[slab.level_id].elevation
+            if upper - slab.thickness <= z + 0.5 and upper > z and _within(p, slab.outline):
+                z = upper
+        points.append((*p, z + 0.01))
+    return room.area * len(bare) / len(inside), np.array(points)
+
+
+def _on_wall(point, wall) -> bool:
+    span = dist(wall.start, wall.end)
+    if span < _NEAR:
+        return False
+    ux, uy = ((wall.end[0] - wall.start[0]) / span, (wall.end[1] - wall.start[1]) / span)
+    x, y = point[0] - wall.start[0], point[1] - wall.start[1]
+    return 0 <= x * ux + y * uy <= span and abs(x * uy - y * ux) <= wall.thickness / 2
+
+
+def _within(point, outline) -> bool:
+    """Whether the point is inside the polygon (even-odd rule)."""
+    x, y = point
+    inside = False
+    for a, b in zip(outline, outline[1:] + outline[:1], strict=True):
+        if (a[1] > y) != (b[1] > y) and x < a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]):
+            inside = not inside
+    return inside
 
 
 def _turned(window: sunlight.Window, thickness: float) -> sunlight.Window:
@@ -174,24 +249,39 @@ def room_energy(measured: list, looking: list, index: dict, results: list) -> li
 
 
 def prepare(project: Project, site: Site, day: date, keep_going=None) -> Prepared | None:
-    """Measure every room and follow the sun through its windows.
+    """Measure every room and follow the sun on its windows, outer walls and roof.
 
-    keep_going(done, total) is called after each window; False stops and returns None.
+    keep_going(done, total) is called after each surface; False stops and returns None.
     """
     seen, _others = sunlight.windows(project)
     measured, looking, index = views(project, seen)
-    power = sunlight.power(project, site, looking, day, keep_going)
+    surfaces = [(points, out) for s in measured for _area, points, out in s.faces]
+    surfaces += [(s.roof_points, (0.0, 0.0, 1.0)) for s in measured if s.roof]
+    total = len(looking) + len(surfaces)
+
+    def report(before):
+        return keep_going and (lambda done, _of: keep_going(before + done, total))
+
+    power = sunlight.power(project, site, looking, day, report(0))
     if power is None:
         return None
+    falling = sunlight.on_surfaces(project, site, day, surfaces, report(len(looking)))
+    if falling is None:
+        return None
+    rows = iter(falling)
+    on_walls = [sum((area * next(rows) for area, _points, _out in s.faces),
+                    np.zeros(sunlight.STEPS)) for s in measured]
+    on_roof = [s.roof * next(rows) if s.roof else np.zeros(sunlight.STEPS) for s in measured]
     found = []
-    for surfaces in measured:
+    for room in measured:
         gains = [0.0] * sunlight.STEPS
-        for key, area in surfaces.panes:
+        for key, area in room.panes:
             row = power[index[key]]
             share = thermal.GLASS_SOLAR_FACTOR * area / looking[index[key]].area
-            gains = [total + share * float(watts) for total, watts in zip(gains, row, strict=True)]
+            gains = [so_far + share * float(watts)
+                     for so_far, watts in zip(gains, row, strict=True)]
         found.append(gains)
-    return Prepared(measured, found)
+    return Prepared(measured, found, on_walls, on_roof)
 
 
 def outdoors(low: float, high: float) -> list[float]:
@@ -201,19 +291,30 @@ def outdoors(low: float, high: float) -> list[float]:
 
 
 def solve(prepared: Prepared, low: float, high: float, construction: thermal.Construction,
-          windows_open: bool) -> list[RoomHeat]:
+          windows_open: bool, roof: thermal.Construction | None = None,
+          wall_colour: float = 0.0, roof_colour: float = 0.0) -> list[RoomHeat]:
     """Every room's temperature over a sunny day that repeats.
 
-    low and high are the outdoor extremes in degrees C. construction is used for all walls.
+    low and high are the outdoor extremes in degrees C. construction is used for all walls
+    and roof for all roofs; without a roof, ceilings exchange no heat. The colours are the
+    share of the sun that the outer surfaces absorb.
     """
     outside = outdoors(low, high)
     changes = thermal.AIR_CHANGES_OPEN if windows_open else thermal.AIR_CHANGES_CLOSED
     results = []
-    for surfaces, gains in zip(prepared.rooms, prepared.gains, strict=True):
+    for surfaces, glazed, on_walls, on_roof in zip(
+            prepared.rooms, prepared.gains, prepared.wall_sun, prepared.roof_sun, strict=True):
+        # Sun on an outer surface acts like warmer air outside it, by colour x resistance x sun.
+        walls_in = construction.u * wall_colour * thermal.OUTSIDE_RESISTANCE * on_walls
+        roof_u, roof_area = (roof.u, surfaces.roof) if roof else (0.0, 0.0)
+        roof_in = roof_u * roof_colour * thermal.OUTSIDE_RESISTANCE * on_roof
+        gains = [float(g + w + r) for g, w, r in zip(glazed, walls_in, roof_in, strict=True)]
         loss = (construction.u * surfaces.outside_walls + thermal.GLASS_U * surfaces.glass
+                + roof_u * roof_area
                 + thermal.AIR_CAPACITY * 1000 * surfaces.volume * changes / 3600)
-        # Each face of a wall gets half of it: the other half belongs to the other side.
+        # Each face of a wall or roof gets half of it: the other half belongs to the other side.
         capacity = 1000 * (construction.capacity / 2 * surfaces.walls
+                           + (roof.capacity / 2 * roof_area if roof else 0.0)
                            + thermal.FLOOR_CAPACITY * surfaces.room.area
                            + thermal.AIR_CAPACITY * surfaces.volume)
         temperatures = thermal.settled_day(gains, outside, loss, capacity, _SECONDS)
@@ -221,7 +322,8 @@ def solve(prepared: Prepared, low: float, high: float, construction: thermal.Con
         results.append(RoomHeat(
             surfaces, tuple(temperatures), lowest, highest,
             (temperatures.index(highest) + 1) * sunlight.STEP % (24 * 60),
-            sum(gains) * _SECONDS / 3.6e6, capacity * (highest - lowest) / 3.6e6))
+            sum(glazed) * _SECONDS / 3.6e6, float(sum(walls_in)) * _SECONDS / 3.6e6,
+            float(sum(roof_in)) * _SECONDS / 3.6e6, capacity * (highest - lowest) / 3.6e6))
     return results
 
 
