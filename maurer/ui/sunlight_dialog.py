@@ -99,13 +99,13 @@ class SunlightDialog(QDialog):
         levels = {i: level.name for i, level in project.levels.items()}
 
         # The rooms that get part of each window; one past a partition serves several.
-        served = {w.id: [] for w in seen}
-        for surfaces in measured:
+        served = {w.id: {} for w in seen}  # by room, as two rooms can read the same
+        for number, surfaces in enumerate(measured):
             name = room_text(project, surfaces.level_id, surfaces.room)
             for (window_id, _turned), _area in surfaces.panes:
-                served[window_id].append(name)
+                served[window_id][number] = name
 
-        by_window = [[", ".join(dict.fromkeys(served[w.id]))
+        by_window = [[", ".join(served[w.id].values())
                       or room_text(project, w.level_id, w.room), levels[w.level_id],
                       sun.compass(sunlight.bearing(w, site.north)).title(), f"{w.area:.2f}",
                       f"{row[0].hours:.1f}", f"{row[0].energy:.1f}"]

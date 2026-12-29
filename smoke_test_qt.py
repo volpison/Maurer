@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import time
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -17,6 +18,8 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QProgressDialog, QToolTip
 
+from maurer.core import openings
+from maurer.core.model import Project, Site, Wall
 from maurer.geom import sunlight
 from maurer.storage import project_file
 from maurer.ui.heat_dialog import HeatDialog
@@ -292,6 +295,16 @@ with (patch.object(QProgressDialog, "wasCanceled", return_value=True),
       patch.object(HeatDialog, "exec") as opened):
     window.heat_estimate()
 assert not opened.called, "a cancelled estimate still opened"
+
+# A window shared by two rooms of the same size names both of them.
+ends = [((0, 0), (6, 0)), ((6, 0), (6, 4)), ((6, 4), (0, 4)), ((0, 4), (0, 0)), ((3, 0), (3, 4))]
+twins = Project(walls={i + 2: Wall(i + 2, 1, a, b, 0.2, 2.8) for i, (a, b) in enumerate(ends)},
+                next_id=30)
+openings.add(twins, openings.draft(twins, 4, "window", 3.0))
+report = SunlightDialog(twins, Site(-23, -50, -3, 0), date(2026, 6, 21))
+named = report.day_table.item(0, 0).text().split(", ")
+assert len(named) == 2 and named[0] == named[1], f"expected both rooms, got {named}"
+report.deleteLater()
 
 # A file changed elsewhere is not written over without asking.
 with tempfile.TemporaryDirectory() as folder:
