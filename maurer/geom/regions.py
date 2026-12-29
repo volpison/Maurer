@@ -41,8 +41,7 @@ def left(shape, cuts) -> list:
         mid = (x0 + x1) / 2
         # No two sides cross between x0 and x1, so their order up the strip holds all along it.
         across = sorted((side for side in sides
-                         if min(side[0][0], side[1][0]) <= x0 + _TINY
-                         and max(side[0][0], side[1][0]) >= x1 - _TINY),
+                         if min(side[0][0], side[1][0]) < mid < max(side[0][0], side[1][0])),
                         key=lambda side: _height(side, mid))
         run = None  # the sides under and over the part being gathered
         for under, over in pairwise(across):

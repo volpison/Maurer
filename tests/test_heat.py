@@ -313,6 +313,22 @@ class RoomTests(unittest.TestCase):
         self.assertLess(roof_sun(2.95, 3.50), 0.5 * roof_sun(2.95))
         self.assertAlmostEqual(roof_sun(2.95, 3.10), roof_sun(2.95))  # one thicker roof
 
+    def test_walls_above_cover_the_roof_right_into_their_outer_corners(self):
+        project = two_storeys(upper_width=6.0)
+        corners = [(1, 1), (4, 1), (4, 3), (1, 3)]
+        for i, (a, b) in enumerate(zip(corners, corners[1:] + corners[:1], strict=True)):
+            project.walls[60 + i] = Wall(60 + i, 50, a, b, 0.2, 2.8)
+        below = min(heat.measure(project, []), key=lambda s: s.level_id)
+        self.assertAlmostEqual(below.roof, 5.8 * 3.8 - 3.2 * 2.2)
+
+    def test_edges_a_micrometre_apart_above_do_not_stop_the_measuring(self):
+        project = partitioned()
+        for i, x in enumerate((1.0, 1.000001)):
+            project.levels[50 + i] = Level(50 + i, f"Level {i + 2}", 2.8 * (i + 1))
+            project.walls[60 + i] = Wall(60 + i, 50 + i, (x, 1.1), (x + 1, 1.1), 0.2, 2.8)
+        below = next(s for s in heat.measure(project, []) if s.level_id == 1)
+        self.assertAlmostEqual(below.roof, 5.8 * 3.8 - 0.2, delta=1e-4)
+
     def test_no_rooms_and_cancelling(self):
         self.assertEqual(estimate(Project()), [])
         self.assertIsNone(heat.estimate(room(), HOUSE, JUNE, 15, 27, thermal.BRICK, False,

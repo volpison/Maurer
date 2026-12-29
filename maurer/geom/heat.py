@@ -10,7 +10,7 @@ import numpy as np
 
 from maurer.core import rooms, thermal
 from maurer.core.model import Project, Site
-from maurer.geom import regions, sunlight
+from maurer.geom import joints, regions, sunlight
 
 _NEAR = 1e-3  # metres
 _SECONDS = sunlight.STEP * 60
@@ -71,13 +71,14 @@ def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
                     key=lambda i: project.levels[i].elevation)
     on_level = {i: [w for w in project.walls.values() if w.level_id == i] for i in levels}
     floors = {i: rooms.find(on_level[i]) for i in levels}
+    plans = {i: tuple(map(tuple, outline.tolist()))  # the walls as drawn, corners joined
+             for i, outline in joints.outlines(project).items()}
     for level_id in levels:
         walls, floor = on_level[level_id], floors[level_id]
         elevation = project.levels[level_id].elevation
         above = [i for i in levels if project.levels[i].elevation > elevation]
         covers = [[r.outline, *r.holes] for i in above for r in floors[i]]
-        covers += [[_footprint(w)] for i in above for w in on_level[i]
-                   if dist(w.start, w.end) >= _NEAR]
+        covers += [[plans[w.id]] for i in above for w in on_level[i]]
         for room in floor:
             length = face = outside = holes = 0.0
             panes = {}
@@ -187,16 +188,6 @@ def _on_line(wall, offset: float) -> tuple:
 def _from(a, along, point) -> float:
     """How far along the face from a the point lies."""
     return (point[0] - a[0]) * along[0] + (point[1] - a[1]) * along[1]
-
-
-def _footprint(wall) -> tuple:
-    """The wall as seen from above."""
-    span = dist(wall.start, wall.end)
-    half = wall.thickness / 2
-    x = -(wall.end[1] - wall.start[1]) / span * half
-    y = (wall.end[0] - wall.start[0]) / span * half
-    (ax, ay), (bx, by) = wall.start, wall.end
-    return (ax + x, ay + y), (bx + x, by + y), (bx - x, by - y), (ax - x, ay - y)
 
 
 def _turned(window: sunlight.Window, thickness: float) -> sunlight.Window:
