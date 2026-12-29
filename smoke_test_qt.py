@@ -12,12 +12,14 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QProgressDialog
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QProgressDialog, QToolTip
 
 from maurer.geom import sunlight
 from maurer.storage import project_file
+from maurer.ui.heat_dialog import HeatDialog
 from maurer.ui.main_window import MainWindow
 from maurer.ui.site_dialog import SiteDialog
 from maurer.ui.sunlight_dialog import SunlightDialog
@@ -235,6 +237,61 @@ with (patch.object(sunlight, "study", slow_study),
       patch.object(SunlightDialog, "exec") as opened):
     window.sunlight_report()
 assert not opened.called, "the last Cancel click was lost"
+
+# The heat estimate: choices change the table without another study, and are remembered.
+def read_estimate(dialog):
+    rooms_count = dialog.table.rowCount()
+    assert rooms_count and len(dialog.results) == rooms_count, "no rooms estimated"
+    def shown():
+        return [[dialog.table.item(r, c).text() for c in range(dialog.table.columnCount())]
+                for r in range(rooms_count)]
+
+    # Typing a number keeps the other bound until it is complete, and Enter stays in the window.
+    dialog.show()
+    dialog.activateWindow()
+    dialog.high.setFocus()
+    dialog.high.selectAll()
+    QTest.keyClicks(dialog.high, "25")
+    QTest.keyClick(dialog.high, Qt.Key_Return)
+    assert dialog.choices()[:2] == (18.0, 25.0), f"typing changed {dialog.choices()[:2]}"
+    assert dialog.isVisible(), "Enter closed the window"
+
+    with patch.object(sunlight, "power", side_effect=AssertionError("studied again")):
+        dialog.low.setValue(35)
+        assert dialog.high.value() == 35, "highest stayed below lowest"
+        for change in (lambda: dialog.walls.setCurrentIndex(2),
+                       lambda: dialog.windows.setCurrentIndex(1)):
+            before = shown()
+            change()
+            assert shown() != before, "the table did not follow a choice"
+
+    # Both ends of the curve are midnight, with the value the day ends with.
+    curve = dialog.curve
+    plot = curve._plot()
+    for x in (plot.left() + 1, plot.right() - 1):
+        QTest.mouseMove(curve, QPoint(round(x), round(plot.center().y())))
+        QApplication.sendEvent(curve, QMouseEvent(
+            QEvent.MouseMove, QPointF(x, plot.center().y()), QPointF(x, plot.center().y()),
+            Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+        assert QToolTip.text().startswith("00:00"), f"midnight reads {QToolTip.text()!r}"
+        assert f"Room {curve.room[-1]:.1f}" in QToolTip.text(), "not the end-of-day value"
+    dialog.table.selectRow(rooms_count - 1)
+    assert dialog.curve.name == dialog.names[-1][0], "the curve shows another room"
+    assert not dialog.grab().isNull()
+    seen.append(True)
+    return False
+
+
+seen = []
+window.history.mark_saved()
+with patch.object(HeatDialog, "exec", read_estimate):
+    window.heat_estimate()
+assert seen and window.heat_choices == (35.0, 35.0, 2, True), "choices not remembered"
+assert not window.history.unsaved, "the estimate counted as a change"
+with (patch.object(QProgressDialog, "wasCanceled", return_value=True),
+      patch.object(HeatDialog, "exec") as opened):
+    window.heat_estimate()
+assert not opened.called, "a cancelled estimate still opened"
 
 # A file changed elsewhere is not written over without asking.
 with tempfile.TemporaryDirectory() as folder:
