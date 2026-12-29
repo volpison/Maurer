@@ -60,6 +60,22 @@ A large project takes a while; a progress bar appears, with **Cancel**.
 
 Walls and slabs that shade a window are taken into account. A clear sky is assumed; clouds, glass, the light of the sky and reflections are not counted, and the thickness of the wall around the window is ignored. Use the figures to compare, not to size heating or cooling. Only windows with a closed room on one side and the outdoors on the other are counted; a courtyard closed in by walls counts as a room.
 
+## Heat estimate
+
+Choose **Heat estimate…** (View menu, or the sun bar) to see how warm each closed room gets over a clear day, and how much heat it stores. Set the location first; Maurer asks for it if it is missing.
+
+1. Pick the date in the sun bar before opening the window.
+2. Enter the **lowest** and **highest** outdoor temperature of such a day.
+3. Choose the **walls** (brick, concrete or lightweight) and whether the **windows** are closed or open.
+
+The table updates as you change these. Click a room to see its temperature through the day, beside the outdoor temperature; point at the curve to read a time. Your choices are kept until you close Maurer and are not saved in the project.
+
+- **Lowest**, **Highest** and **Highest at:** the room temperature over the day.
+- **Sun heat:** what the sun brings in through the windows.
+- **Heat stored:** what the walls, floor and air take up between the coolest and warmest moments.
+
+It is a rough estimate to compare rooms and materials, not to size cooling or to predict the temperature you will measure. The same clear day repeats; all walls are taken to be of one material; sun on the roof and outer walls, heat between rooms or floors, wind, clouds, people and appliances are not counted.
+
 ## Change or delete
 
 - Right-click a wall, door, window or slab to select it (finish or cancel any wall or slab you are drawing first).

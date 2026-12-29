@@ -4,6 +4,10 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Added
+
+- **View → Heat estimate…** shows how warm each room gets over a clear day and how much heat it stores, for brick, concrete or lightweight walls, with a temperature curve.
+
 ### Fixed
 
 - The sunlight report now includes an outside window whose middle falls on a partition. It was counted among the windows left out.

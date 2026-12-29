@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox, QProgress
 
 from maurer.geom import sunlight
 from maurer.storage import project_file
+from maurer.ui.heat_dialog import HeatDialog
 from maurer.ui.main_window import MainWindow
 from maurer.ui.site_dialog import SiteDialog
 from maurer.ui.sunlight_dialog import SunlightDialog
@@ -235,6 +236,35 @@ with (patch.object(sunlight, "study", slow_study),
       patch.object(SunlightDialog, "exec") as opened):
     window.sunlight_report()
 assert not opened.called, "the last Cancel click was lost"
+
+# The heat estimate: choices change the table without another study, and are remembered.
+def read_estimate(dialog):
+    rooms_count = dialog.table.rowCount()
+    assert rooms_count and len(dialog.results) == rooms_count, "no rooms estimated"
+    before = dialog.table.item(0, 3).text()
+    with patch.object(sunlight, "power", side_effect=AssertionError("studied again")):
+        dialog.low.setValue(35)
+        assert dialog.high.value() == 35, "highest stayed below lowest"
+        dialog.walls.setCurrentIndex(2)
+        dialog.windows.setCurrentIndex(1)
+    assert dialog.table.item(0, 3).text() != before, "the table did not follow"
+    dialog.table.selectRow(rooms_count - 1)
+    assert dialog.curve.name == dialog.names[-1][0], "the curve shows another room"
+    assert not dialog.grab().isNull()
+    seen.append(True)
+    return False
+
+
+seen = []
+window.history.mark_saved()
+with patch.object(HeatDialog, "exec", read_estimate):
+    window.heat_estimate()
+assert seen and window.heat_choices == (35.0, 35.0, 2, True), "choices not remembered"
+assert not window.history.unsaved, "the estimate counted as a change"
+with (patch.object(QProgressDialog, "wasCanceled", return_value=True),
+      patch.object(HeatDialog, "exec") as opened):
+    window.heat_estimate()
+assert not opened.called, "a cancelled estimate still opened"
 
 # A file changed elsewhere is not written over without asking.
 with tempfile.TemporaryDirectory() as folder:

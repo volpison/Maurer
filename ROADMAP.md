@@ -2,7 +2,7 @@
 
 ## Next
 
-1. Sun study: location, sun position, shadows and sunlight through windows are in; next, the heat absorbed and stored, only ever an estimate
+1. Sun study: location, sun position, shadows and sunlight through windows are in; a first heat estimate through the windows is in; next, sun on the roof and outer walls. Only ever an estimate
 
 ## Later
 

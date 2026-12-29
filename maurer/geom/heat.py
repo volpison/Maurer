@@ -40,6 +40,14 @@ class RoomHeat:
     stored: float  # kWh taken up between the coolest and warmest moments
 
 
+@dataclass(frozen=True)
+class Prepared:
+    """The slow part, which depends only on the building, the place and the day."""
+
+    rooms: list  # Surfaces
+    gains: list  # for each room, the sun heat let in at each step, in watts
+
+
 def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
     """The surfaces of every room. seen is what sunlight.windows() found.
 
@@ -130,12 +138,9 @@ def _wall_behind(a, b, walls):
     return best, (mid[0] + dy * reach, mid[1] - dx * reach)
 
 
-def estimate(project: Project, site: Site, day: date, low: float, high: float,
-             construction: thermal.Construction, windows_open: bool,
-             keep_going=None) -> list[RoomHeat] | None:
-    """Every room's temperature over a sunny day that repeats.
+def prepare(project: Project, site: Site, day: date, keep_going=None) -> Prepared | None:
+    """Measure every room and follow the sun through its windows.
 
-    low and high are the outdoor extremes in degrees C. construction is used for all walls.
     keep_going(done, total) is called after each window; False stops and returns None.
     """
     seen, _others = sunlight.windows(project)
@@ -147,18 +152,35 @@ def estimate(project: Project, site: Site, day: date, low: float, high: float,
     power = sunlight.power(project, site, looking, day, keep_going)
     if power is None:
         return None
-    outside = [thermal.outdoor((step + 0.5) * sunlight.STEP, low, high)
-               for step in range(sunlight.STEPS)]
-    changes = thermal.AIR_CHANGES_OPEN if windows_open else thermal.AIR_CHANGES_CLOSED
     through = {key: (window.area, row)
                for key, window, row in zip(keys, looking, power, strict=True)}
-    results = []
+    found = []
     for surfaces in measured:
         gains = [0.0] * sunlight.STEPS
         for key, area in surfaces.panes:
             whole, row = through[key]
             share = thermal.GLASS_SOLAR_FACTOR * area / whole
             gains = [total + share * float(watts) for total, watts in zip(gains, row, strict=True)]
+        found.append(gains)
+    return Prepared(measured, found)
+
+
+def outdoors(low: float, high: float) -> list[float]:
+    """The outdoor temperature in the middle of each step."""
+    return [thermal.outdoor((step + 0.5) * sunlight.STEP, low, high)
+            for step in range(sunlight.STEPS)]
+
+
+def solve(prepared: Prepared, low: float, high: float, construction: thermal.Construction,
+          windows_open: bool) -> list[RoomHeat]:
+    """Every room's temperature over a sunny day that repeats.
+
+    low and high are the outdoor extremes in degrees C. construction is used for all walls.
+    """
+    outside = outdoors(low, high)
+    changes = thermal.AIR_CHANGES_OPEN if windows_open else thermal.AIR_CHANGES_CLOSED
+    results = []
+    for surfaces, gains in zip(prepared.rooms, prepared.gains, strict=True):
         loss = (construction.u * surfaces.outside_walls + thermal.GLASS_U * surfaces.glass
                 + thermal.AIR_CAPACITY * 1000 * surfaces.volume * changes / 3600)
         # Each face of a wall gets half of it: the other half belongs to the other side.
@@ -172,3 +194,11 @@ def estimate(project: Project, site: Site, day: date, low: float, high: float,
             (temperatures.index(highest) + 1) * sunlight.STEP % (24 * 60),
             sum(gains) * _SECONDS / 3.6e6, capacity * (highest - lowest) / 3.6e6))
     return results
+
+
+def estimate(project: Project, site: Site, day: date, low: float, high: float,
+             construction: thermal.Construction, windows_open: bool,
+             keep_going=None) -> list[RoomHeat] | None:
+    """prepare() and solve() in one go; None when keep_going stopped it."""
+    prepared = prepare(project, site, day, keep_going)
+    return None if prepared is None else solve(prepared, low, high, construction, windows_open)

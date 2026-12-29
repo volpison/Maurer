@@ -28,12 +28,12 @@ NOTE = ("Direct sun through the open window spaces under a clear sky. Clouds, gl
 SPARE = 24  # pixels added to each column of text
 
 
-def _room_text(project: Project, level_id: int, room: rooms.Room) -> str:
+def room_text(project: Project, level_id: int, room: rooms.Room) -> str:
     named = room_names.inside(project, level_id, room)
     return named[0].name if named else f"Room of {room.area:.2f} m²"
 
 
-def _table(headers, rows) -> QTableWidget:
+def table(headers, rows) -> QTableWidget:
     table = QTableWidget(len(rows), len(headers))
     table.setHorizontalHeaderLabels(headers)
     table.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -56,10 +56,10 @@ def _table(headers, rows) -> QTableWidget:
     return table
 
 
-def _study(project, site, seen, days, parent):
-    """Run the study behind a progress bar with Cancel; None when cancelled."""
-    progress = QProgressDialog("Working out the sunlight…", "Cancel", 0, 1, parent)
-    progress.setWindowTitle("Sunlight through windows")
+def with_progress(title: str, text: str, parent, work):
+    """work(keep_going) behind a progress bar with Cancel; its result is None when cancelled."""
+    progress = QProgressDialog(text, "Cancel", 0, 1, parent)
+    progress.setWindowTitle(title)
     progress.setWindowModality(Qt.WindowModal)  # keeps the project still while it works
     progress.setMinimumDuration(500)  # quick studies show no bar at all
     progress.setAutoReset(False)  # a reset at the last step would forget a Cancel click
@@ -70,7 +70,7 @@ def _study(project, site, seen, days, parent):
         return not progress.wasCanceled()
 
     try:
-        return sunlight.study(project, site, seen, days, keep_going)
+        return work(keep_going)
     finally:
         progress.close()
         progress.deleteLater()
@@ -85,17 +85,19 @@ class SunlightDialog(QDialog):
         self.resize(820, 420)
         seen, others = sunlight.windows(project)
         days = [day, *sunlight.through_the_year(day.year)]
-        results = _study(project, site, seen, days, parent)
+        results = with_progress(
+            "Sunlight through windows", "Working out the sunlight…", parent,
+            lambda keep_going: sunlight.study(project, site, seen, days, keep_going))
         self.cancelled = results is None
         if self.cancelled:
             return
         levels = {i: level.name for i, level in project.levels.items()}
 
-        by_window = [[_room_text(project, w.level_id, w.room), levels[w.level_id],
+        by_window = [[room_text(project, w.level_id, w.room), levels[w.level_id],
                       sun.compass(sunlight.bearing(w, site.north)).title(), f"{w.area:.2f}",
                       f"{row[0].hours:.1f}", f"{row[0].energy:.1f}"]
                      for w, row in zip(seen, results, strict=True)]
-        self.day_table = _table(
+        self.day_table = table(
             ["Room", "Level", "Faces", "Area (m²)", "Hours in sun", "Energy (kWh)"], by_window)
         self.day_table.currentCellChanged.connect(
             lambda row, *_: row >= 0 and self.window_chosen.emit(seen[row].id))
@@ -108,9 +110,9 @@ class SunlightDialog(QDialog):
         for w, row in zip(seen, results, strict=True):
             for month in range(12):
                 totals[w.level_id, w.room][month] += row[month + 1].energy
-        by_room = [[_room_text(project, level, room), levels[level], *(f"{v:.1f}" for v in months)]
+        by_room = [[room_text(project, level, room), levels[level], *(f"{v:.1f}" for v in months)]
                    for (level, room), months in totals.items()]
-        self.year_table = _table(["Room", "Level", *month_abbr[1:]], by_room)
+        self.year_table = table(["Room", "Level", *month_abbr[1:]], by_room)
 
         layout = QVBoxLayout(self)
         tabs = QTabWidget()

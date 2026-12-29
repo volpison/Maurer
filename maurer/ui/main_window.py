@@ -22,6 +22,8 @@ from maurer.core.history import History
 from maurer.core.model import Project
 from maurer.storage import project_file, recovery
 from maurer.ui.autosave import Autosave
+from maurer.ui.heat_dialog import DEFAULTS as HEAT_DEFAULTS
+from maurer.ui.heat_dialog import HeatDialog
 from maurer.ui.level_bar import LevelBar
 from maurer.ui.plan_view import PlanView
 from maurer.ui.properties_bar import PropertiesBar
@@ -158,6 +160,11 @@ class MainWindow(QMainWindow):
         report = QAction("Sunlight through windows…", self)
         report.triggered.connect(lambda _checked=False: self.sunlight_report())
         view_menu.addAction(report)
+        self.sun_bar.heat_asked.connect(self.heat_estimate)
+        estimate = QAction("Heat estimate…", self)
+        estimate.triggered.connect(lambda _checked=False: self.heat_estimate())
+        view_menu.addAction(estimate)
+        self.heat_choices = HEAT_DEFAULTS  # kept while Maurer is open, not saved
         if hasattr(self.view, "shadows_unavailable"):  # found out while drawing
             self.view.shadows_unavailable.connect(self._update_sun, Qt.QueuedConnection)
 
@@ -198,14 +205,31 @@ class MainWindow(QMainWindow):
         self.sun_bar.setVisible(on)
         self._update_sun()
 
-    def sunlight_report(self):
+    def _ready_to_study(self):
+        """The location, asked for if still missing; None when there is none."""
         self._commit()
         if self.history.project.site is None:
             self.edit_site(keep_drawing=True)
         site = self.history.project.site
+        if site is not None:
+            self.autosave.flush()  # copy unsaved work before a calculation that may take long
+        return site
+
+    def heat_estimate(self):
+        site = self._ready_to_study()
         if site is None:
             return
-        self.autosave.flush()  # copy unsaved work before a calculation that may take long
+        dialog = HeatDialog(self.history.project, site, self.sun_bar.moment().date(),
+                            self.heat_choices, self)
+        if not dialog.cancelled:
+            dialog.exec()
+            self.heat_choices = dialog.choices()
+        dialog.deleteLater()
+
+    def sunlight_report(self):
+        site = self._ready_to_study()
+        if site is None:
+            return
         dialog = SunlightDialog(self.history.project, site, self.sun_bar.moment().date(), self)
         if dialog.cancelled:
             dialog.deleteLater()
