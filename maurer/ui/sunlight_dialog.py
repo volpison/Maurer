@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from maurer.core import room_names, rooms, sun
 from maurer.core.model import Project, Site
-from maurer.geom import sunlight
+from maurer.geom import heat, sunlight
 
 NOTE = ("Direct sun through the open window spaces under a clear sky. Clouds, glass, the light "
         "of the sky and reflections are not counted. Use it to compare windows, rooms and seasons.")
@@ -89,33 +89,37 @@ class SunlightDialog(QDialog):
         self.resize(820, 420)
         seen, others = sunlight.windows(project)
         days = [day, *sunlight.through_the_year(day.year)]
+        measured, looking, index = heat.views(project, seen)
         results = with_progress(
             "Sunlight through windows", "Working out the sunlight…", parent,
-            lambda keep_going: sunlight.study(project, site, seen, days, keep_going))
+            lambda keep_going: sunlight.study(project, site, looking, days, keep_going))
         self.cancelled = results is None
         if self.cancelled:
             return
         levels = {i: level.name for i, level in project.levels.items()}
 
-        by_window = [[room_text(project, w.level_id, w.room), levels[w.level_id],
+        # The rooms that get part of each window; one past a partition serves several.
+        served = {w.id: {} for w in seen}  # by room, as two rooms can read the same
+        for number, surfaces in enumerate(measured):
+            name = room_text(project, surfaces.level_id, surfaces.room)
+            for (window_id, _turned), _area in surfaces.panes:
+                served[window_id][number] = name
+
+        by_window = [[", ".join(served[w.id].values())
+                      or room_text(project, w.level_id, w.room), levels[w.level_id],
                       sun.compass(sunlight.bearing(w, site.north)).title(), f"{w.area:.2f}",
                       f"{row[0].hours:.1f}", f"{row[0].energy:.1f}"]
-                     for w, row in zip(seen, results, strict=True)]
+                     for w, row in zip(seen, results[:len(seen)], strict=True)]
         self.day_table = table(
             ["Room", "Level", "Faces", "Area (m²)", "Hours in sun", "Energy (kWh)"], by_window)
         self.day_table.currentCellChanged.connect(
             lambda row, *_: row >= 0 and self.window_chosen.emit(seen[row].id))
 
         # A row for every room, also those no sun can enter through a window.
-        totals = {}
-        for level in levels:
-            for room in rooms.find([w for w in project.walls.values() if w.level_id == level]):
-                totals[level, room] = [0.0] * 12
-        for w, row in zip(seen, results, strict=True):
-            for month in range(12):
-                totals[w.level_id, w.room][month] += row[month + 1].energy
-        by_room = [[room_text(project, level, room), levels[level], *(f"{v:.1f}" for v in months)]
-                   for (level, room), months in totals.items()]
+        totals = heat.room_energy(measured, looking, index, results)
+        by_room = [[room_text(project, s.level_id, s.room), levels[s.level_id],
+                    *(f"{v:.1f}" for v in (energy[1:] or [0.0] * 12))]
+                   for s, energy in zip(measured, totals, strict=True)]
         self.year_table = table(["Room", "Level", *month_abbr[1:]], by_room)
 
         layout = QVBoxLayout(self)

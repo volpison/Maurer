@@ -138,28 +138,57 @@ def _wall_behind(a, b, walls):
     return best, (mid[0] + dy * reach, mid[1] - dx * reach)
 
 
+def views(project: Project, seen: list[sunlight.Window]) -> tuple[list, list, dict]:
+    """The rooms' surfaces and the windows to follow the sun through for them.
+
+    Returns (surfaces, looking, index). looking starts with seen, followed by any turned
+    windows; index gives the place in it of each pane's (window id, turned).
+    """
+    measured = measure(project, seen)
+    looking = list(seen)
+    index = {(window.id, False): i for i, window in enumerate(seen)}
+    by_id = {window.id: window for window in seen}
+    for key in sorted({key for surfaces in measured for key, _area in surfaces.panes}):
+        if key not in index:
+            wall = project.walls[project.openings[key[0]].wall_id]
+            index[key] = len(looking)
+            looking.append(_turned(by_id[key[0]], wall.thickness))
+    return measured, looking, index
+
+
+def room_energy(measured: list, looking: list, index: dict, results: list) -> list[list[float]]:
+    """For each room, the kWh through its share of the windows on each day of the study.
+
+    results is sunlight.study() of looking.
+    """
+    days = len(results[0]) if results else 0
+    totals = []
+    for surfaces in measured:
+        total = [0.0] * days
+        for key, area in surfaces.panes:
+            i = index[key]
+            for day in range(days):
+                total[day] += results[i][day].energy * area / looking[i].area
+        totals.append(total)
+    return totals
+
+
 def prepare(project: Project, site: Site, day: date, keep_going=None) -> Prepared | None:
     """Measure every room and follow the sun through its windows.
 
     keep_going(done, total) is called after each window; False stops and returns None.
     """
     seen, _others = sunlight.windows(project)
-    measured = measure(project, seen)
-    by_id = {window.id: window for window in seen}
-    keys = sorted({key for surfaces in measured for key, _area in surfaces.panes})
-    looking = [_turned(by_id[i], project.walls[project.openings[i].wall_id].thickness)
-               if turned else by_id[i] for i, turned in keys]
+    measured, looking, index = views(project, seen)
     power = sunlight.power(project, site, looking, day, keep_going)
     if power is None:
         return None
-    through = {key: (window.area, row)
-               for key, window, row in zip(keys, looking, power, strict=True)}
     found = []
     for surfaces in measured:
         gains = [0.0] * sunlight.STEPS
         for key, area in surfaces.panes:
-            whole, row = through[key]
-            share = thermal.GLASS_SOLAR_FACTOR * area / whole
+            row = power[index[key]]
+            share = thermal.GLASS_SOLAR_FACTOR * area / looking[index[key]].area
             gains = [total + share * float(watts) for total, watts in zip(gains, row, strict=True)]
         found.append(gains)
     return Prepared(measured, found)

@@ -4,6 +4,10 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Fixed
+
+- The sunlight report shares a window that runs past a partition between the rooms. One room was given all of its energy.
+
 ## [0.8.0] - 2026-12-29
 
 ### Added

@@ -53,8 +53,8 @@ Turn on **Sun and shadows** (View menu or toolbar), then pick a date and drag th
 
 Choose **Sunlight through windows…** (View menu, or the sun bar). Maurer works out how much direct sun comes in:
 
-- **Windows:** for each one, the room it serves, the direction it faces, the hours with sun on it and the energy coming through, on the date chosen in the sun bar (if you have not changed it, the day Maurer was opened). Click a row to see that window in the plan.
-- **Rooms through the year:** the energy entering each room on the 21st of every month. A room that gets none shows zeros.
+- **Windows:** for each one, the room or rooms it serves, the direction it faces, the hours with sun on it and the energy coming through, on the date chosen in the sun bar (if you have not changed it, the day Maurer was opened). Click a row to see that window in the plan.
+- **Rooms through the year:** the energy entering each room on the 21st of every month. A room that gets none shows zeros. A window that runs past a partition is shared between the rooms by the width in each; the part behind a wall counts for neither, so the rooms can add up to a little less than the window.
 
 A large project takes a while; a progress bar appears, with **Cancel**.
 
