@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Nick Volpison (aka Nelson Volpiano Neto) and contributors
 # SPDX-License-Identifier: MIT
 import unittest
+from dataclasses import replace
 from datetime import date
 
 from test_sunlight import HOUSE, room
@@ -14,6 +15,23 @@ JUNE = date(2026, 6, 21)
 
 def estimate(project, walls=thermal.BRICK, windows_open=False, low=15.0, high=27.0):
     return heat.estimate(project, HOUSE, JUNE, low, high, walls, windows_open)
+
+
+def partitioned(*cuts):
+    """A 6 m by 4 m rectangle, split by walls at these x; wall 4 is the whole north side."""
+    ends = [((0, 0), (6, 0)), ((6, 0), (6, 4)), ((6, 4), (0, 4)), ((0, 4), (0, 0))]
+    ends += [((x, 0), (x, 4)) for x in cuts]
+    walls = {i + 2: Wall(i + 2, 1, a, b, 0.2, 2.8) for i, (a, b) in enumerate(ends)}
+    return Project(walls=walls, next_id=30)
+
+
+def opening(project, wall, offset, width):
+    made = replace(openings.draft(project, wall, "window", offset), width=width, height=1.2)
+    assert openings.add(project, made) is None
+
+
+def by_x(found):
+    return sorted(found, key=lambda r: r.surfaces.room.label[0])
 
 
 class SettledDayTests(unittest.TestCase):
@@ -112,6 +130,26 @@ class RoomTests(unittest.TestCase):
         openings.add(project, openings.draft(project, 2, "door", 2.0))
         (found,) = heat.measure(project, sunlight.windows(project)[0])
         self.assertAlmostEqual(found.outside_walls, 4 * 3.8 * 2.8)
+
+    def test_a_window_past_partitions_is_shared_between_the_rooms(self):
+        project = partitioned(2.5, 3.5)
+        opening(project, 4, offset=3.0, width=4.0)
+        found = estimate(project)
+        # Inside faces: 0.1 to 2.4, 2.6 to 3.4, 3.6 to 5.9; the window runs from 1 to 5.
+        for side, glass in zip(by_x(found), (1.4, 0.8, 1.4), strict=True):
+            self.assertAlmostEqual(side.surfaces.glass, glass * 1.2)
+            self.assertGreater(side.surfaces.outside_walls, 0)
+        left, middle, right = by_x(found)
+        self.assertAlmostEqual(left.sun / middle.sun, 1.4 / 0.8, delta=0.05)
+        self.assertAlmostEqual(left.sun, right.sun, delta=0.05 * left.sun)
+
+    def test_a_window_centred_on_a_partition_still_lights_both_rooms(self):
+        project = partitioned(3.0)
+        opening(project, 4, offset=3.0, width=2.0)
+        self.assertEqual(sunlight.windows(project)[1], 0)
+        for side in estimate(project):
+            self.assertAlmostEqual(side.surfaces.glass, 0.9 * 1.2)
+            self.assertGreater(side.sun, 0)
 
     def test_no_rooms_and_cancelling(self):
         self.assertEqual(estimate(Project()), [])

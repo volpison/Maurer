@@ -26,7 +26,7 @@ _EDGE = 1e-9
 class Window:
     id: int
     level_id: int
-    room: rooms.Room  # the room it lets light into
+    room: rooms.Room  # the room at its middle, or the nearest to it
     out: tuple  # unit plan vector pointing outdoors
     area: float
     points: np.ndarray  # (GRID * GRID, 3), just outside the outer face
@@ -58,14 +58,19 @@ def windows(project: Project) -> tuple[list[Window], int]:
         side = np.array([-along[1], along[0]])
         centre = np.array(openings.centre(wall, o.offset))
         reach = wall.thickness / 2 + 10 * rooms.TOLERANCE  # just past the face
-        behind = [next((room for room in floors[wall.level_id]
-                        if rooms.contains(room, tuple(centre + sign * side * reach))), None)
-                  for sign in (1, -1)]
-        if (behind[0] is None) == (behind[1] is None):  # indoors on both sides, or on neither
+        middle = (np.arange(GRID) + 0.5) / GRID
+        # The middle may sit on a partition, so look beside it too, nearest first.
+        for share in (0.5, *sorted(middle, key=lambda m: abs(m - 0.5))):
+            spot = centre + (share - 0.5) * o.width * along
+            behind = [next((room for room in floors[wall.level_id]
+                            if rooms.contains(room, tuple(spot + sign * side * reach))), None)
+                      for sign in (1, -1)]
+            if (behind[0] is None) != (behind[1] is None):
+                break
+        else:  # indoors on both sides, or on neither
             others += 1
             continue
         out = -side if behind[0] is not None else side
-        middle = (np.arange(GRID) + 0.5) / GRID
         flat = (centre + np.outer((middle - 0.5) * o.width, along)
                 + out * (wall.thickness / 2 + 0.002))
         foot = project.levels[wall.level_id].elevation + o.sill

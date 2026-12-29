@@ -24,6 +24,7 @@ class Surfaces:
     walls: float  # every wall face in the room, windows left out
     outside_walls: float  # the part of it with outdoors behind
     glass: float  # windows to outdoors
+    panes: tuple  # (window id, area of it in this room)
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,12 @@ class RoomHeat:
 
 
 def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
-    """The surfaces of every room. seen is what sunlight.windows() found."""
+    """The surfaces of every room. seen is what sunlight.windows() found.
+
+    A window on a wall that runs past a partition is shared out by the width in each room;
+    the part hidden behind the partition belongs to neither.
+    """
+    lit = {w.id for w in seen}
     found = []
     for level_id in sorted({w.level_id for w in project.walls.values()},
                            key=lambda i: project.levels[i].elevation):
@@ -46,6 +52,7 @@ def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
         floor = rooms.find(walls)
         for room in floor:
             length = face = outside = 0.0
+            panes = {}
             for ring in (room.outline, *room.holes):
                 for a, b in zip(ring, ring[1:] + ring[:1], strict=True):
                     behind = _wall_behind(a, b, walls)
@@ -57,12 +64,26 @@ def measure(project: Project, seen: list[sunlight.Window]) -> list[Surfaces]:
                     face += long * wall.height
                     if not any(rooms.contains(other, across) for other in floor):
                         outside += long * wall.height
+                        for o in project.openings.values():
+                            if o.wall_id == wall.id and o.id in lit:
+                                area = _width_beside(o, wall, a, b) * o.height
+                                if area > 0:
+                                    panes[o.id] = panes.get(o.id, 0.0) + area
             if not length:  # no wall could be matched to its outline
                 continue
-            glass = sum(w.area for w in seen if w.level_id == level_id and w.room == room)
+            glass = sum(panes.values())
             found.append(Surfaces(level_id, room, room.area * face / length,
-                                  face - glass, outside - glass, glass))
+                                  face - glass, outside - glass, glass, tuple(panes.items())))
     return found
+
+
+def _width_beside(opening, wall, a, b) -> float:
+    """How much of the opening's width lies along the room face from a to b."""
+    span = dist(wall.start, wall.end)
+    ends = sorted(sum((p[i] - wall.start[i]) * (wall.end[i] - wall.start[i]) for i in (0, 1)) / span
+                  for p in (a, b))
+    half = opening.width / 2
+    return max(0.0, min(ends[1], opening.offset + half) - max(ends[0], opening.offset - half))
 
 
 def _wall_behind(a, b, walls):
@@ -108,13 +129,14 @@ def estimate(project: Project, site: Site, day: date, low: float, high: float,
     outside = [thermal.outdoor((step + 0.5) * sunlight.STEP, low, high)
                for step in range(sunlight.STEPS)]
     changes = thermal.AIR_CHANGES_OPEN if windows_open else thermal.AIR_CHANGES_CLOSED
+    through = {window.id: (window.area, row) for window, row in zip(seen, power, strict=True)}
     results = []
     for surfaces in measure(project, seen):
         gains = [0.0] * sunlight.STEPS
-        for window, row in zip(seen, power, strict=True):
-            if window.level_id == surfaces.level_id and window.room == surfaces.room:
-                gains = [total + thermal.GLASS_SOLAR_FACTOR * float(watts)
-                         for total, watts in zip(gains, row, strict=True)]
+        for window_id, area in surfaces.panes:
+            whole, row = through[window_id]
+            share = thermal.GLASS_SOLAR_FACTOR * area / whole
+            gains = [total + share * float(watts) for total, watts in zip(gains, row, strict=True)]
         loss = (construction.u * surfaces.outside_walls + thermal.GLASS_U * surfaces.glass
                 + thermal.AIR_CAPACITY * 1000 * surfaces.volume * changes / 3600)
         # Each face of a wall gets half of it: the other half belongs to the other side.

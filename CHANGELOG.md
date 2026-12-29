@@ -4,6 +4,10 @@ The format follows Keep a Changelog, and versions follow SemVer.
 
 ## [Unreleased]
 
+### Fixed
+
+- The sunlight report now includes an outside window whose middle falls on a partition. It was counted among the windows left out.
+
 ## [0.7.0] - 2026-12-28
 
 ### Added
