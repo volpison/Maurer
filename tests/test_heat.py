@@ -184,6 +184,17 @@ class RoomTests(unittest.TestCase):
             self.assertAlmostEqual(bare.walls - holed.walls, 2.0 * 1.2)
             self.assertEqual((holed.glass, holed.outside_walls), (0, bare.outside_walls))
 
+    def test_room_totals_split_a_shared_window(self):
+        project = partitioned(2.5, 3.5)
+        opening(project, 4, offset=3.0, width=4.0)
+        measured, looking, index = heat.views(project, sunlight.windows(project)[0])
+        results = sunlight.study(project, HOUSE, looking, [JUNE])
+        rooms = heat.room_energy(measured, looking, index, results)
+        found = [day[0] for _x, day in sorted(
+            (s.room.label[0], day) for s, day in zip(measured, rooms, strict=True))]
+        for energy, width in zip(found, (1.4, 0.8, 1.4), strict=True):
+            self.assertAlmostEqual(energy, results[0][0].energy * width / 4.0)
+
     def test_no_rooms_and_cancelling(self):
         self.assertEqual(estimate(Project()), [])
         self.assertIsNone(heat.estimate(room(), HOUSE, JUNE, 15, 27, thermal.BRICK, False,
